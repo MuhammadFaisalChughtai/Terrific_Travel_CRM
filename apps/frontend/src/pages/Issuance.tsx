@@ -475,20 +475,8 @@ export default function IssuancePage() {
           : ''
       );
 
-      if (ticket.lastCancellationDate) {
-        try {
-          const d = new Date(ticket.lastCancellationDate);
-          if (!isNaN(d.getTime())) {
-            setHotelLastCancellationDate(d.toISOString().split('T')[0]);
-          } else {
-            setHotelLastCancellationDate('');
-          }
-        } catch {
-          setHotelLastCancellationDate('');
-        }
-      } else {
-        setHotelLastCancellationDate('');
-      }
+      // Free cancellation date is clear/empty by default
+      setHotelLastCancellationDate('');
     } else {
       setConfirmationCode(ticket.pnrTicketNumber || '');
     }
@@ -536,6 +524,12 @@ export default function IssuancePage() {
     }
   }, [pendingIssueTicket, hotelVendorId, vendors]);
 
+  const closeIssueModal = () => {
+    setPendingIssueTicket(null);
+    setHotelLastCancellationDate('');
+    setConfirmationCode('');
+  };
+
   const submitIssueConfirmation = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingIssueTicket) return;
@@ -568,7 +562,7 @@ export default function IssuancePage() {
             : undefined,
         lastCancellationDate: hotelLastCancellationDate ? hotelLastCancellationDate : null,
       });
-      setPendingIssueTicket(null);
+      closeIssueModal();
     } else {
       if (!confirmationCode.trim()) {
         toast.error('Please enter the Airline PNR / Ticket Number.');
@@ -579,8 +573,7 @@ export default function IssuancePage() {
         newStatus: 'ISSUED',
         outputConfirmation: confirmationCode.trim(),
       });
-      setPendingIssueTicket(null);
-      setConfirmationCode('');
+      closeIssueModal();
     }
   };
 
@@ -1060,7 +1053,7 @@ export default function IssuancePage() {
                   : 'Finalize & Confirm Hotel Reservation'}
               </h3>
               <button
-                onClick={() => setPendingIssueTicket(null)}
+                onClick={closeIssueModal}
                 className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1355,7 +1348,7 @@ export default function IssuancePage() {
               <div className="flex items-center justify-end gap-2.5 pt-3.5 border-t border-border">
                 <button
                   type="button"
-                  onClick={() => setPendingIssueTicket(null)}
+                  onClick={closeIssueModal}
                   className="px-4 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
