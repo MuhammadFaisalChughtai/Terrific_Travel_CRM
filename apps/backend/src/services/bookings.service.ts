@@ -1,6 +1,6 @@
 import { prisma, logger } from '../config';
 import { rabbitMQService } from './rabbitmq.service';
-import { BookingStatus } from '@prisma/client';
+import { BookingStatus, IssuanceType } from '@prisma/client';
 import { NotFoundException, BadRequestException } from '../middleware/error.middleware';
 import { emailService } from './email.service';
 import { randomUUID } from 'crypto';
@@ -1245,6 +1245,30 @@ export class BookingsService {
       data: updateData,
     });
 
+    // Synchronize lead passenger name and payment status to linked IssuanceTicket(s)
+    try {
+      const ticketUpdateData: any = {};
+      if (updateData.paymentStatus) {
+        ticketUpdateData.paymentStatus = updateData.paymentStatus;
+      }
+      if (data.leadPassengerName && data.leadPassengerName.trim()) {
+        ticketUpdateData.leadGuestName = data.leadPassengerName.trim();
+      }
+      if (Object.keys(ticketUpdateData).length > 0) {
+        await prisma.issuanceTicket.updateMany({
+          where: {
+            OR: [
+              { bookingId: id },
+              ...(booking.bookingReference ? [{ bookingReference: booking.bookingReference }] : []),
+            ],
+          },
+          data: ticketUpdateData,
+        });
+      }
+    } catch (syncErr) {
+      logger.warn('Failed to sync booking details to issuance tickets', syncErr);
+    }
+
     await rabbitMQService.publish('booking.updated', {
       bookingId: updated.id,
     });
@@ -1527,6 +1551,58 @@ export class BookingsService {
     });
 
     await vendorsService.syncBookingVendorPayments(booking.id);
+
+    // Synchronize changes to any linked IssuanceTicket(s)
+    try {
+      const flightRouting = (flight.departedFrom && flight.arrivedAt)
+        ? `${flight.departedFrom} -> ${flight.arrivedAt}`
+        : undefined;
+      const flightAirline = flight.flightNo ? flight.flightNo.substring(0, 2) : undefined;
+      const flightPnr = flight.pnr || flight.gdsPnr || flight.airlinePnr || undefined;
+
+      const flightSyncData: any = {
+        airline: flightAirline,
+        flightNumbers: flight.flightNo || undefined,
+        routing: flightRouting,
+        travelStartDate: flight.date || undefined,
+        pnrTicketNumber: flightPnr,
+        totalCost: Number(flight.price) || 0.0,
+        currency: flight.currency || 'GBP',
+      };
+
+      const updatedByServiceId = await prisma.issuanceTicket.updateMany({
+        where: { serviceId: flightServiceId },
+        data: flightSyncData,
+      });
+
+      if (updatedByServiceId.count === 0) {
+        const allFlights = await prisma.flightService.findMany({ where: { bookingId: booking.id } });
+        const flightTickets = await prisma.issuanceTicket.findMany({
+          where: {
+            type: IssuanceType.FLIGHT,
+            OR: [
+              { bookingId: booking.id },
+              ...(booking.bookingReference ? [{ bookingReference: booking.bookingReference }] : []),
+            ],
+          },
+        });
+
+        for (const ft of flightTickets) {
+          if (!ft.serviceId || allFlights.length === 1) {
+            await prisma.issuanceTicket.update({
+              where: { id: ft.id },
+              data: {
+                serviceId: flightServiceId,
+                ...flightSyncData,
+              },
+            });
+          }
+        }
+      }
+    } catch (syncErr) {
+      logger.warn('Failed to sync flight changes to issuance tickets', syncErr);
+    }
+
     await rabbitMQService.publish('booking.updated', {
       bookingId: booking.id,
     });
@@ -1711,6 +1787,60 @@ export class BookingsService {
     });
 
     await vendorsService.syncBookingVendorPayments(booking.id);
+
+    // Synchronize changes to any linked IssuanceTicket(s)
+    try {
+      const roomCategoryStr = accommodation.roomType
+        ? `${accommodation.roomType}${accommodation.qty && accommodation.qty > 1 ? ` x ${accommodation.qty}` : ''}`
+        : undefined;
+
+      const syncData: any = {
+        hotelName: accommodation.hotelName,
+        destination: accommodation.city || undefined,
+        roomCategory: roomCategoryStr,
+        boardBasis: accommodation.mealType || undefined,
+        travelStartDate: accommodation.checkInDate,
+        travelEndDate: accommodation.checkOutDate || undefined,
+        hotelReservationNo: accommodation.reservationNumber || accommodation.hotelConfirmationNumber || undefined,
+        totalCost: Number(accommodation.agentQuotedPrice ?? accommodation.price) || 0.0,
+        currency: accommodation.currency || 'GBP',
+      };
+
+      // 1) Update directly by serviceId
+      const updatedByServiceId = await prisma.issuanceTicket.updateMany({
+        where: { serviceId: accommodationId },
+        data: syncData,
+      });
+
+      // 2) If no tickets were matched by serviceId, check by bookingId / bookingReference
+      if (updatedByServiceId.count === 0) {
+        const allAccs = await prisma.accommodationService.findMany({ where: { bookingId: booking.id } });
+        const hotelTickets = await prisma.issuanceTicket.findMany({
+          where: {
+            type: IssuanceType.HOTEL,
+            OR: [
+              { bookingId: booking.id },
+              ...(booking.bookingReference ? [{ bookingReference: booking.bookingReference }] : []),
+            ],
+          },
+        });
+
+        for (const ht of hotelTickets) {
+          if (!ht.serviceId || allAccs.length === 1) {
+            await prisma.issuanceTicket.update({
+              where: { id: ht.id },
+              data: {
+                serviceId: accommodationId,
+                ...syncData,
+              },
+            });
+          }
+        }
+      }
+    } catch (syncErr) {
+      logger.warn('Failed to sync accommodation changes to issuance tickets', syncErr);
+    }
+
     await rabbitMQService.publish('booking.updated', {
       bookingId: booking.id,
     });
@@ -1928,6 +2058,35 @@ export class BookingsService {
       },
       include: { agent: true },
     });
+
+    // Synchronize lead guest name to linked IssuanceTicket(s)
+    try {
+      const allPax = await prisma.passenger.findMany({
+        where: { bookingId: booking.id },
+      });
+      const leadPax = allPax.find((p) => p.role === 'Leader') || allPax[0];
+      if (leadPax) {
+        const leadFullName = `${leadPax.title ? leadPax.title + ' ' : ''}${leadPax.firstName || ''} ${leadPax.lastName || ''}`.trim();
+        if (leadFullName) {
+          await prisma.issuanceTicket.updateMany({
+            where: {
+              OR: [
+                { bookingId: booking.id },
+                ...(booking.bookingReference ? [{ bookingReference: booking.bookingReference }] : []),
+              ],
+            },
+            data: {
+              leadGuestName: leadFullName,
+              ...(leadPax.email ? { guestEmail: leadPax.email } : {}),
+              ...(leadPax.phoneNumber ? { guestPhone: leadPax.phoneNumber } : {}),
+            },
+          });
+        }
+      }
+    } catch (syncErr) {
+      logger.warn('Failed to sync passenger name to issuance tickets', syncErr);
+    }
+
     return passenger;
   }
 

@@ -632,6 +632,7 @@ export default function BookingManager({
       );
       toast.success("Passenger deleted successfully", { id: toastId });
       queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+      queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to delete passenger", {
         id: toastId,
@@ -674,6 +675,7 @@ export default function BookingManager({
       );
       toast.success("Flight service deleted successfully", { id: toastId });
       queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+      queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
     } catch (err: any) {
       toast.error(
         err.response?.data?.message || "Failed to delete flight service",
@@ -696,6 +698,7 @@ export default function BookingManager({
       );
       toast.success("Hotel reservation deleted successfully", { id: toastId });
       queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+      queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
     } catch (err: any) {
       toast.error(
         err.response?.data?.message || "Failed to delete hotel reservation",
@@ -6263,6 +6266,8 @@ export default function BookingManager({
         initialStep={pnrModalStep}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+          queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
+          queryClient.invalidateQueries({ queryKey: ["bookings"] });
         }}
       />
 
@@ -6277,6 +6282,8 @@ export default function BookingManager({
         bookingPassengers={booking.passengers}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+          queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
+          queryClient.invalidateQueries({ queryKey: ["bookings"] });
         }}
       />
 
@@ -6290,6 +6297,8 @@ export default function BookingManager({
         accommodationToEdit={editingAccommodation}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+          queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
+          queryClient.invalidateQueries({ queryKey: ["bookings"] });
         }}
       />
 
@@ -6304,6 +6313,7 @@ export default function BookingManager({
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
           queryClient.invalidateQueries({ queryKey: ["bookings"] });
+          queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
           queryClient.invalidateQueries({ queryKey: ["hotel-cancellation-alerts"] });
         }}
       />
@@ -6318,6 +6328,7 @@ export default function BookingManager({
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
             queryClient.invalidateQueries({ queryKey: ["bookings"] });
+            queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
             queryClient.invalidateQueries({ queryKey: ["agent-margins"] });
             queryClient.invalidateQueries({ queryKey: ["hotel-cancellation-alerts"] });
             queryClient.invalidateQueries({ queryKey: ["transfer-cancellation-alerts"] });

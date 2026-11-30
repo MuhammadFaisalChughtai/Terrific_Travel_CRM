@@ -81,13 +81,46 @@ export class IssuanceService {
             bookingReference: true,
             totalPrice: true,
             paymentStatus: true,
+            departureDate: true,
+            passengers: {
+              select: {
+                id: true,
+                role: true,
+                title: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                phoneNumber: true,
+              },
+            },
+            flightServices: {
+              select: {
+                id: true,
+                flightNo: true,
+                departedFrom: true,
+                arrivedAt: true,
+                date: true,
+                pnr: true,
+                gdsPnr: true,
+                airlinePnr: true,
+                price: true,
+                currency: true,
+              },
+            },
             accommodations: {
               select: {
                 id: true,
                 hotelName: true,
+                city: true,
+                roomType: true,
+                qty: true,
+                mealType: true,
+                checkInDate: true,
+                checkOutDate: true,
                 reservationNumber: true,
                 hotelConfirmationNumber: true,
                 price: true,
+                agentQuotedPrice: true,
                 currency: true,
                 otherCurrency: true,
                 otherCurrencyAmount: true,
@@ -112,14 +145,68 @@ export class IssuanceService {
       )
     );
 
-    const resolvedBookingsMap = new Map<string, { id: string; bookingReference: string }>();
+    const resolvedBookingsMap = new Map<string, any>();
     if (missingBookingRefs.length > 0) {
       try {
         const foundBookings = await prisma.booking.findMany({
           where: {
             bookingReference: { in: missingBookingRefs, mode: 'insensitive' },
           },
-          select: { id: true, bookingReference: true },
+          select: {
+            id: true,
+            bookingReference: true,
+            totalPrice: true,
+            paymentStatus: true,
+            departureDate: true,
+            passengers: {
+              select: {
+                id: true,
+                role: true,
+                title: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                phoneNumber: true,
+              },
+            },
+            flightServices: {
+              select: {
+                id: true,
+                flightNo: true,
+                departedFrom: true,
+                arrivedAt: true,
+                date: true,
+                pnr: true,
+                gdsPnr: true,
+                airlinePnr: true,
+                price: true,
+                currency: true,
+              },
+            },
+            accommodations: {
+              select: {
+                id: true,
+                hotelName: true,
+                city: true,
+                roomType: true,
+                qty: true,
+                mealType: true,
+                checkInDate: true,
+                checkOutDate: true,
+                reservationNumber: true,
+                hotelConfirmationNumber: true,
+                price: true,
+                agentQuotedPrice: true,
+                currency: true,
+                otherCurrency: true,
+                otherCurrencyAmount: true,
+                otherCurrencyType: true,
+                conversionRate: true,
+                vendorId: true,
+                vendor: { select: { id: true, name: true, vendorType: true } },
+              },
+            },
+          },
         });
         foundBookings.forEach((b) => {
           resolvedBookingsMap.set(b.bookingReference.toLowerCase(), b);
@@ -137,22 +224,109 @@ export class IssuanceService {
         ? `${t.assignedTo.firstName} ${t.assignedTo.lastName}`.trim()
         : null;
 
-      let accommodation: any = null;
-      if (t.type === IssuanceType.HOTEL && (t.booking as any)?.accommodations) {
-        const accs = (t.booking as any).accommodations;
-        accommodation =
-          accs.find((a: any) => a.id === t.serviceId) ||
-          accs.find((a: any) => t.hotelName && a.hotelName?.toLowerCase() === t.hotelName.toLowerCase()) ||
-          accs[0] ||
-          null;
+      const matchedBk = t.bookingReference ? resolvedBookingsMap.get(t.bookingReference.trim().toLowerCase()) : null;
+      const finalBooking: any = t.booking || matchedBk || null;
+      const finalBookingId = t.bookingId || finalBooking?.id || null;
+      const finalBookingReference = t.bookingReference || finalBooking?.bookingReference || null;
+
+      // Live lead guest name from booking passengers
+      let liveLeadGuestName = t.leadGuestName;
+      if (finalBooking?.passengers && finalBooking.passengers.length > 0) {
+        const lead = finalBooking.passengers.find((p: any) => p.role === 'Leader') || finalBooking.passengers[0];
+        if (lead) {
+          const leadFullName = `${lead.title ? lead.title + ' ' : ''}${lead.firstName || ''} ${lead.lastName || ''}`.trim();
+          if (leadFullName) {
+            liveLeadGuestName = leadFullName;
+          }
+        }
       }
 
-      const matchedBk = t.bookingReference ? resolvedBookingsMap.get(t.bookingReference.trim().toLowerCase()) : null;
-      const finalBookingId = t.bookingId || (t.booking as any)?.id || matchedBk?.id || null;
-      const finalBookingReference = t.bookingReference || (t.booking as any)?.bookingReference || matchedBk?.bookingReference || null;
+      let accommodation: any = null;
+      let flight: any = null;
+
+      let liveHotelName = t.hotelName;
+      let liveDestination = t.destination;
+      let liveRoomCategory = t.roomCategory;
+      let liveBoardBasis = t.boardBasis;
+      let liveHotelReservationNo = t.hotelReservationNo;
+
+      let liveAirline = t.airline;
+      let liveFlightNumbers = t.flightNumbers;
+      let liveRouting = t.routing;
+      let livePnrTicketNumber = t.pnrTicketNumber;
+
+      let liveTravelStartDate = t.travelStartDate;
+      let liveTravelEndDate = t.travelEndDate;
+      let liveTotalCost = t.totalCost;
+      let liveCurrency = t.currency;
+
+      if (t.type === IssuanceType.HOTEL && finalBooking?.accommodations?.length > 0) {
+        const accs = finalBooking.accommodations;
+        accommodation =
+          (t.serviceId && accs.find((a: any) => a.id === t.serviceId)) ||
+          (t.hotelName ? accs.find((a: any) => a.hotelName?.trim().toLowerCase() === t.hotelName!.trim().toLowerCase()) : null) ||
+          (t.destination ? accs.find((a: any) => a.city?.trim().toLowerCase() === t.destination!.trim().toLowerCase()) : null) ||
+          (accs.length === 1 ? accs[0] : null) ||
+          accs[0] ||
+          null;
+
+        if (accommodation) {
+          liveHotelName = accommodation.hotelName || liveHotelName;
+          liveDestination = accommodation.city || liveDestination;
+          if (accommodation.roomType) {
+            liveRoomCategory = `${accommodation.roomType}${accommodation.qty && accommodation.qty > 1 ? ` x ${accommodation.qty}` : ''}`;
+          }
+          liveBoardBasis = accommodation.mealType || liveBoardBasis;
+          liveHotelReservationNo = accommodation.reservationNumber || accommodation.hotelConfirmationNumber || liveHotelReservationNo;
+          liveTravelStartDate = accommodation.checkInDate || liveTravelStartDate;
+          liveTravelEndDate = accommodation.checkOutDate || liveTravelEndDate;
+          if (accommodation.agentQuotedPrice !== null && accommodation.agentQuotedPrice !== undefined) {
+            liveTotalCost = Number(accommodation.agentQuotedPrice);
+          } else if (accommodation.price !== null && accommodation.price !== undefined) {
+            liveTotalCost = Number(accommodation.price);
+          }
+          liveCurrency = accommodation.currency || liveCurrency || 'GBP';
+        }
+      } else if (t.type === IssuanceType.FLIGHT && finalBooking?.flightServices?.length > 0) {
+        const flights = finalBooking.flightServices;
+        flight =
+          (t.serviceId && flights.find((f: any) => f.id === t.serviceId)) ||
+          (t.flightNumbers ? flights.find((f: any) => f.flightNo?.trim().toLowerCase() === t.flightNumbers!.trim().toLowerCase()) : null) ||
+          (flights.length === 1 ? flights[0] : null) ||
+          flights[0] ||
+          null;
+
+        if (flight) {
+          liveAirline = (flight.flightNo ? flight.flightNo.substring(0, 2) : liveAirline);
+          liveFlightNumbers = flight.flightNo || liveFlightNumbers;
+          if (flight.departedFrom && flight.arrivedAt) {
+            liveRouting = `${flight.departedFrom} -> ${flight.arrivedAt}`;
+          }
+          livePnrTicketNumber = flight.pnr || flight.gdsPnr || flight.airlinePnr || livePnrTicketNumber;
+          liveTravelStartDate = flight.date || liveTravelStartDate;
+          if (flight.price !== null && flight.price !== undefined) {
+            liveTotalCost = Number(flight.price);
+          }
+          liveCurrency = flight.currency || liveCurrency || 'GBP';
+        }
+      }
 
       return {
         ...t,
+        leadGuestName: liveLeadGuestName,
+        hotelName: liveHotelName,
+        destination: liveDestination,
+        roomCategory: liveRoomCategory,
+        boardBasis: liveBoardBasis,
+        hotelReservationNo: liveHotelReservationNo,
+        airline: liveAirline,
+        flightNumbers: liveFlightNumbers,
+        routing: liveRouting,
+        pnrTicketNumber: livePnrTicketNumber,
+        travelStartDate: liveTravelStartDate,
+        travelEndDate: liveTravelEndDate,
+        totalCost: liveTotalCost,
+        currency: liveCurrency,
         bookingId: finalBookingId,
         bookingReference: finalBookingReference,
         isLocked: t.status === IssuanceStatus.ISSUED && t.isLocked,
@@ -160,10 +334,9 @@ export class IssuanceService {
         assigneeName,
         vendorId: accommodation?.vendorId || null,
         vendorName: accommodation?.vendor?.name || null,
-        reservationNumber: accommodation?.reservationNumber || t.hotelReservationNo || null,
+        reservationNumber: accommodation?.reservationNumber || liveHotelReservationNo || null,
         hotelConfirmationNumber: accommodation?.hotelConfirmationNumber || null,
-        bookedPrice: accommodation?.price !== undefined && accommodation?.price !== null ? accommodation.price : t.totalCost,
-        currency: accommodation?.currency || t.currency || 'GBP',
+        bookedPrice: accommodation?.price !== undefined && accommodation?.price !== null ? accommodation.price : liveTotalCost,
         otherCurrency: accommodation?.otherCurrency || null,
         otherCurrencyAmount: accommodation?.otherCurrencyAmount ?? null,
         otherCurrencyType: accommodation?.otherCurrencyType || 'SAR',
@@ -185,7 +358,15 @@ export class IssuanceService {
         assignedTo: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
-        booking: true,
+        booking: {
+          include: {
+            passengers: true,
+            flightServices: true,
+            accommodations: {
+              include: { vendor: true },
+            },
+          },
+        },
         auditLogs: {
           orderBy: { createdAt: 'desc' },
         },
@@ -196,7 +377,108 @@ export class IssuanceService {
       throw new Error('Issuance ticket not found');
     }
 
-    return ticket;
+    const finalBooking: any = ticket.booking;
+    let liveLeadGuestName = ticket.leadGuestName;
+    if (finalBooking?.passengers && finalBooking.passengers.length > 0) {
+      const lead = finalBooking.passengers.find((p: any) => p.role === 'Leader') || finalBooking.passengers[0];
+      if (lead) {
+        const leadFullName = `${lead.title ? lead.title + ' ' : ''}${lead.firstName || ''} ${lead.lastName || ''}`.trim();
+        if (leadFullName) liveLeadGuestName = leadFullName;
+      }
+    }
+
+    let accommodation: any = null;
+    let flight: any = null;
+
+    let liveHotelName = ticket.hotelName;
+    let liveDestination = ticket.destination;
+    let liveRoomCategory = ticket.roomCategory;
+    let liveBoardBasis = ticket.boardBasis;
+    let liveHotelReservationNo = ticket.hotelReservationNo;
+
+    let liveAirline = ticket.airline;
+    let liveFlightNumbers = ticket.flightNumbers;
+    let liveRouting = ticket.routing;
+    let livePnrTicketNumber = ticket.pnrTicketNumber;
+
+    let liveTravelStartDate = ticket.travelStartDate;
+    let liveTravelEndDate = ticket.travelEndDate;
+    let liveTotalCost = ticket.totalCost;
+    let liveCurrency = ticket.currency;
+
+    if (ticket.type === IssuanceType.HOTEL && finalBooking?.accommodations?.length > 0) {
+      const accs = finalBooking.accommodations;
+      accommodation =
+        (ticket.serviceId && accs.find((a: any) => a.id === ticket.serviceId)) ||
+        (ticket.hotelName ? accs.find((a: any) => a.hotelName?.trim().toLowerCase() === ticket.hotelName!.trim().toLowerCase()) : null) ||
+        (ticket.destination ? accs.find((a: any) => a.city?.trim().toLowerCase() === ticket.destination!.trim().toLowerCase()) : null) ||
+        (accs.length === 1 ? accs[0] : null) ||
+        accs[0] ||
+        null;
+
+      if (accommodation) {
+        liveHotelName = accommodation.hotelName || liveHotelName;
+        liveDestination = accommodation.city || liveDestination;
+        if (accommodation.roomType) {
+          liveRoomCategory = `${accommodation.roomType}${accommodation.qty && accommodation.qty > 1 ? ` x ${accommodation.qty}` : ''}`;
+        }
+        liveBoardBasis = accommodation.mealType || liveBoardBasis;
+        liveHotelReservationNo = accommodation.reservationNumber || accommodation.hotelConfirmationNumber || liveHotelReservationNo;
+        liveTravelStartDate = accommodation.checkInDate || liveTravelStartDate;
+        liveTravelEndDate = accommodation.checkOutDate || liveTravelEndDate;
+        if (accommodation.agentQuotedPrice !== null && accommodation.agentQuotedPrice !== undefined) {
+          liveTotalCost = Number(accommodation.agentQuotedPrice);
+        } else if (accommodation.price !== null && accommodation.price !== undefined) {
+          liveTotalCost = Number(accommodation.price);
+        }
+        liveCurrency = accommodation.currency || liveCurrency || 'GBP';
+      }
+    } else if (ticket.type === IssuanceType.FLIGHT && finalBooking?.flightServices?.length > 0) {
+      const flights = finalBooking.flightServices;
+      flight =
+        (ticket.serviceId && flights.find((f: any) => f.id === ticket.serviceId)) ||
+        (ticket.flightNumbers ? flights.find((f: any) => f.flightNo?.trim().toLowerCase() === ticket.flightNumbers!.trim().toLowerCase()) : null) ||
+        (flights.length === 1 ? flights[0] : null) ||
+        flights[0] ||
+        null;
+
+      if (flight) {
+        liveAirline = (flight.flightNo ? flight.flightNo.substring(0, 2) : liveAirline);
+        liveFlightNumbers = flight.flightNo || liveFlightNumbers;
+        if (flight.departedFrom && flight.arrivedAt) {
+          liveRouting = `${flight.departedFrom} -> ${flight.arrivedAt}`;
+        }
+        livePnrTicketNumber = flight.pnr || flight.gdsPnr || flight.airlinePnr || livePnrTicketNumber;
+        liveTravelStartDate = flight.date || liveTravelStartDate;
+        if (flight.price !== null && flight.price !== undefined) {
+          liveTotalCost = Number(flight.price);
+        }
+        liveCurrency = flight.currency || liveCurrency || 'GBP';
+      }
+    }
+
+    return {
+      ...ticket,
+      leadGuestName: liveLeadGuestName,
+      hotelName: liveHotelName,
+      destination: liveDestination,
+      roomCategory: liveRoomCategory,
+      boardBasis: liveBoardBasis,
+      hotelReservationNo: liveHotelReservationNo,
+      airline: liveAirline,
+      flightNumbers: liveFlightNumbers,
+      routing: liveRouting,
+      pnrTicketNumber: livePnrTicketNumber,
+      travelStartDate: liveTravelStartDate,
+      travelEndDate: liveTravelEndDate,
+      totalCost: liveTotalCost,
+      currency: liveCurrency,
+      vendorId: accommodation?.vendorId || null,
+      vendorName: accommodation?.vendor?.name || null,
+      reservationNumber: accommodation?.reservationNumber || liveHotelReservationNo || null,
+      hotelConfirmationNumber: accommodation?.hotelConfirmationNumber || null,
+      bookedPrice: accommodation?.price !== undefined && accommodation?.price !== null ? accommodation.price : liveTotalCost,
+    };
   }
 
   /**
