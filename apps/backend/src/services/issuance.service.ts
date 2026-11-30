@@ -128,6 +128,7 @@ export class IssuanceService {
                 conversionRate: true,
                 vendorId: true,
                 vendor: { select: { id: true, name: true, vendorType: true } },
+                lastCancellationDate: true,
               },
             },
           },
@@ -204,6 +205,7 @@ export class IssuanceService {
                 conversionRate: true,
                 vendorId: true,
                 vendor: { select: { id: true, name: true, vendorType: true } },
+                lastCancellationDate: true,
               },
             },
           },
@@ -337,6 +339,7 @@ export class IssuanceService {
         reservationNumber: accommodation?.reservationNumber || liveHotelReservationNo || null,
         hotelConfirmationNumber: accommodation?.hotelConfirmationNumber || null,
         bookedPrice: accommodation?.price !== undefined && accommodation?.price !== null ? accommodation.price : liveTotalCost,
+        lastCancellationDate: accommodation?.lastCancellationDate || null,
         otherCurrency: accommodation?.otherCurrency || null,
         otherCurrencyAmount: accommodation?.otherCurrencyAmount ?? null,
         otherCurrencyType: accommodation?.otherCurrencyType || 'SAR',
@@ -478,6 +481,7 @@ export class IssuanceService {
       reservationNumber: accommodation?.reservationNumber || liveHotelReservationNo || null,
       hotelConfirmationNumber: accommodation?.hotelConfirmationNumber || null,
       bookedPrice: accommodation?.price !== undefined && accommodation?.price !== null ? accommodation.price : liveTotalCost,
+      lastCancellationDate: accommodation?.lastCancellationDate || null,
     };
   }
 
@@ -767,6 +771,7 @@ export class IssuanceService {
       otherCurrencyType?: string;
       otherCurrencyAmount?: number;
       conversionRate?: number;
+      lastCancellationDate?: string | Date | null;
     }
   ) {
     const ticket = await prisma.issuanceTicket.findUnique({
@@ -921,6 +926,11 @@ export class IssuanceService {
                 conversionRate !== null && !isNaN(Number(conversionRate))
                   ? Number(conversionRate)
                   : null;
+            }
+            if (payload.lastCancellationDate !== undefined) {
+              accData.lastCancellationDate = payload.lastCancellationDate
+                ? new Date(payload.lastCancellationDate)
+                : null;
             }
 
             if (ticket.serviceId) {

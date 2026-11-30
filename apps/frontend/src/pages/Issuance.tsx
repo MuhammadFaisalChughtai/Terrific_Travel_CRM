@@ -78,6 +78,7 @@ export interface IssuanceTicket {
   reservationNumber?: string | null;
   hotelConfirmationNumber?: string | null;
   bookedPrice?: number | null;
+  lastCancellationDate?: string | null;
   otherCurrency?: string | null;
   otherCurrencyAmount?: number | null;
   otherCurrencyType?: string | null;
@@ -137,6 +138,7 @@ export default function IssuancePage() {
   const [hotelOtherCurrencyType, setHotelOtherCurrencyType] = useState('SAR');
   const [hotelOtherCurrencyAmount, setHotelOtherCurrencyAmount] = useState('');
   const [hotelConversionRate, setHotelConversionRate] = useState('');
+  const [hotelLastCancellationDate, setHotelLastCancellationDate] = useState('');
 
   const [pendingHoldTicket, setPendingHoldTicket] = useState<IssuanceTicket | null>(null);
   const [holdReasonText, setHoldReasonText] = useState('');
@@ -283,6 +285,7 @@ export default function IssuancePage() {
       otherCurrencyType?: string;
       otherCurrencyAmount?: number;
       conversionRate?: number;
+      lastCancellationDate?: string | null;
     }) => {
       const res = await apiClient.patch(`/issuance/tickets/${payload.ticketId}/status`, {
         newStatus: payload.newStatus,
@@ -296,6 +299,7 @@ export default function IssuancePage() {
         otherCurrencyType: payload.otherCurrencyType,
         otherCurrencyAmount: payload.otherCurrencyAmount,
         conversionRate: payload.conversionRate,
+        lastCancellationDate: payload.lastCancellationDate,
       });
       return res.data;
     },
@@ -470,6 +474,21 @@ export default function IssuancePage() {
           ? String(ticket.totalCost)
           : ''
       );
+
+      if (ticket.lastCancellationDate) {
+        try {
+          const d = new Date(ticket.lastCancellationDate);
+          if (!isNaN(d.getTime())) {
+            setHotelLastCancellationDate(d.toISOString().split('T')[0]);
+          } else {
+            setHotelLastCancellationDate('');
+          }
+        } catch {
+          setHotelLastCancellationDate('');
+        }
+      } else {
+        setHotelLastCancellationDate('');
+      }
     } else {
       setConfirmationCode(ticket.pnrTicketNumber || '');
     }
@@ -547,6 +566,7 @@ export default function IssuancePage() {
           hotelConversionRate !== '' && !isNaN(Number(hotelConversionRate))
             ? Number(hotelConversionRate)
             : undefined,
+        lastCancellationDate: hotelLastCancellationDate ? hotelLastCancellationDate : null,
       });
       setPendingIssueTicket(null);
     } else {
@@ -950,6 +970,14 @@ export default function IssuancePage() {
                                     </span>
                                   </div>
                                 )}
+                                {ticket.lastCancellationDate && (
+                                  <div className="flex items-center justify-between text-[9.5px] text-amber-600 dark:text-amber-400">
+                                    <span className="text-muted-foreground font-medium">Free Cancel:</span>
+                                    <span className="font-semibold">
+                                      {new Date(ticket.lastCancellationDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1200,6 +1228,35 @@ export default function IssuancePage() {
                         />
                       </div>
                       <span className="text-[10px] text-muted-foreground mt-0.5 block truncate">Actual cost price paid to vendor</span>
+                    </div>
+                  </div>
+
+                  {/* Cancellation Date (Optional) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground mb-1 flex items-center justify-between">
+                        <span>
+                          Cancellation Date <span className="font-normal text-muted-foreground lowercase">(optional)</span>
+                        </span>
+                        {hotelLastCancellationDate && (
+                          <button
+                            type="button"
+                            onClick={() => setHotelLastCancellationDate('')}
+                            className="text-[10px] text-rose-500 hover:text-rose-600 font-semibold cursor-pointer lowercase"
+                          >
+                            clear date
+                          </button>
+                        )}
+                      </label>
+                      <input
+                        type="date"
+                        value={hotelLastCancellationDate}
+                        onChange={(e) => setHotelLastCancellationDate(e.target.value)}
+                        className="w-full text-xs font-semibold py-2 px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                      />
+                      <span className="text-[10px] text-muted-foreground mt-0.5 block truncate">
+                        Last date for free cancellation without penalty (optional)
+                      </span>
                     </div>
                   </div>
 
@@ -1759,6 +1816,14 @@ export default function IssuancePage() {
                       {viewTicket.hotelConfirmationNumber || 'None (Optional)'}
                     </span>
                   </p>
+                  {viewTicket.lastCancellationDate && (
+                    <p>
+                      <strong>Free Cancellation:</strong>{' '}
+                      <span className="font-semibold text-amber-700 dark:text-amber-400">
+                        {new Date(viewTicket.lastCancellationDate).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                    </p>
+                  )}
                   <div className="pt-1.5 border-t border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-between text-xs">
                     <span>
                       Cost Price:{' '}
