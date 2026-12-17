@@ -2,6 +2,7 @@ import React from "react";
 import Modal from "./Modal";
 import { formatCurrency } from "@tms/shared-utils";
 import { format } from "date-fns";
+import { sortFlightsChronologically } from "../utils/flightSorting";
 
 interface CRMBookingModalProps {
   isOpen: boolean;
@@ -296,7 +297,7 @@ export default function CRMBookingModal({ isOpen, onClose, booking }: CRMBooking
             </thead>
             <tbody className="divide-y divide-border/30">
               {booking.flightServices && booking.flightServices.length > 0 ? (
-                booking.flightServices.map((fs: any, idx: number) => (
+                sortFlightsChronologically(booking.flightServices).map((fs: any, idx: number) => (
                   <tr key={idx} className={`${idx % 2 === 0 ? "bg-secondary/5" : ""} ${fs.status === 'CANCELLED' ? 'line-through opacity-60 text-muted-foreground' : ''}`}>
                     <TableCell>{format(new Date(fs.date), "MMMM dd, yyyy")}</TableCell>
                     <TableCell><span className="text-primary hover:underline cursor-pointer">{fs.vendor?.name}</span></TableCell>

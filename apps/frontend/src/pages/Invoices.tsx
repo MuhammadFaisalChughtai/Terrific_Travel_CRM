@@ -23,6 +23,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sortFlightsChronologically } from "../utils/flightSorting";
 import BookingManager from "../components/BookingManager";
 import Modal from "../components/Modal";
 import {
@@ -325,7 +326,7 @@ export default function InvoicesPage() {
                                     <span>Flights & Tickets</span>
                                   </div>
                                   {booking.flightServices?.length > 0 ? (
-                                    booking.flightServices.map((fs: any) => (
+                                    sortFlightsChronologically(booking.flightServices).map((fs: any) => (
                                       <button
                                         key={fs.id}
                                         onClick={() => {

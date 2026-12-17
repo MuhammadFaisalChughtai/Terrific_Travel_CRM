@@ -462,7 +462,8 @@ export class BookingsService {
         let nearestUpcomingDate: Date | null = null;
         let nextServiceType: string | null = null;
 
-        if (booking.flightServices) {
+        if (booking.flightServices && booking.flightServices.length > 0) {
+          booking.flightServices = sortFlightsChronologically(booking.flightServices);
           for (const fs of booking.flightServices) {
             if (fs.date) {
               const d = new Date(fs.date);
@@ -833,6 +834,10 @@ export class BookingsService {
           if (a.role !== 'Leader' && b.role === 'Leader') return 1;
           return a.id.localeCompare(b.id);
         });
+      }
+
+      if (item.flightServices && item.flightServices.length > 0) {
+        item.flightServices = sortFlightsChronologically(item.flightServices);
       }
 
       if (item.transactions && item.transactions.length > 0) {
@@ -3470,6 +3475,13 @@ export class BookingsService {
           bookingVendorPayments: true
         }
       });
+
+      // Ensure every booking's flight segments are sorted chronologically by date then departure time
+      for (const b of allBookingsWithFlights) {
+        if (b.flightServices && b.flightServices.length > 0) {
+          b.flightServices = sortFlightsChronologically(b.flightServices);
+        }
+      }
 
       // Sort bookings by their first flight segment date: upcoming (ascending), passed (descending)
       allBookingsWithFlights.sort((a: any, b: any) => {

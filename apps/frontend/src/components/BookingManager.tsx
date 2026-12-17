@@ -67,7 +67,7 @@ import VisaReservationModal from "./VisaReservationModal";
 import AdditionalServiceModal from "./AdditionalServiceModal";
 import BookingTransactionModal from "./BookingTransactionModal";
 import { useAuthStore } from "../store/auth.store";
-import { sortFlightsChronologically, parseFlightTimeMinutes } from "../utils/flightSorting";
+import { sortFlightsChronologically, compareFlightsChronologically, parseFlightTimeMinutes } from "../utils/flightSorting";
 import {
   printDocument,
   downloadDocument,
@@ -3792,7 +3792,7 @@ export default function BookingManager({
                       booking.flightServices &&
                       booking.flightServices.length > 0
                     ) {
-                      setPrintTicketSelectedFlight(booking.flightServices[0]);
+                      setPrintTicketSelectedFlight(sortFlightsChronologically(booking.flightServices)[0]);
                       setPrintTicketFlightScope("all");
                       setPrintTicketSelectedPassenger("all");
                       setIsPrintTicketModalOpen(true);
@@ -3859,46 +3859,17 @@ export default function BookingManager({
                         groups[pnrKey].push(fs);
                       });
 
-                      // Helper to sort flights chronologically
-                      const sortFlightsChronologically = (flights: any[]) => {
-                        return [...flights].sort((a: any, b: any) => {
-                          const dateA = new Date(a.date).getTime();
-                          const dateB = new Date(b.date).getTime();
-                          if (dateA !== dateB) return dateA - dateB;
-
-                          const parseTime = (timeStr: string) => {
-                            if (!timeStr) return 0;
-                            const t = timeStr.trim().toUpperCase();
-                            const isPM = t.includes('P');
-                            const isAM = t.includes('A');
-                            let raw = t.replace(/[APM:\s]/g, '');
-                            if (raw.length === 3) raw = "0" + raw;
-                            if (raw.length < 4) return 0;
-                            let hours = parseInt(raw.substring(0, 2), 10);
-                            const minutes = parseInt(raw.substring(2, 4), 10);
-                            if (isPM && hours < 12) hours += 12;
-                            if (isAM && hours === 12) hours = 0;
-                            return (hours * 60) + (isNaN(minutes) ? 0 : minutes);
-                          };
-
-                          return parseTime(a.departTime) - parseTime(b.departTime);
-                        });
-                      };
-
-                      // 2. Sort flights inside each group
+                      // 2. Sort flights inside each group chronologically (date first, then departure time)
                       const sortedGroups: { [key: string]: any[] } = {};
                       Object.keys(groups).forEach((key) => {
                         sortedGroups[key] = sortFlightsChronologically(groups[key]);
                       });
 
-                      // 3. Sort PNR groups by the earliest flight date/time of the group
+                      // 3. Sort PNR groups by the earliest flight date & time of the group
                       const sortedPnrKeys = Object.keys(sortedGroups).sort((keyA, keyB) => {
                         if (keyA === "No PNR Assigned") return 1;
                         if (keyB === "No PNR Assigned") return -1;
-                        
-                        const dateA = new Date(sortedGroups[keyA][0].date).getTime();
-                        const dateB = new Date(sortedGroups[keyB][0].date).getTime();
-                        return dateA - dateB;
+                        return compareFlightsChronologically(sortedGroups[keyA][0], sortedGroups[keyB][0]);
                       });
 
                       // Helper to parse airport strings like "DUBAI INTERNATIONAL AIRPORT AL (DXB)"

@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/auth.store';
 import Modal from './Modal';
 import { toast } from 'sonner';
 import { Loader2, Search, Check, PlaneTakeoff, Info, RefreshCw, Users, UserCheck } from 'lucide-react';
+import { sortFlightsChronologically } from '../utils/flightSorting';
 
 interface PnrFlightModalProps {
   isOpen: boolean;
@@ -1004,7 +1005,7 @@ export default function PnrFlightModal({
                 <div className="space-y-3">
                   <div className="space-y-1.5 max-h-[140px] overflow-y-auto">
                     {selectedSearchBooking.flightServices && selectedSearchBooking.flightServices.length > 0 ? (
-                      selectedSearchBooking.flightServices.map((fs: any) => (
+                      sortFlightsChronologically(selectedSearchBooking.flightServices).map((fs: any) => (
                         <div key={fs.id} className="flex gap-2 p-1.5 bg-card border border-border/40 rounded">
                           <PlaneTakeoff size={14} className="text-primary mt-0.5" />
                           <div className="flex-1 min-w-0 text-[10px]">

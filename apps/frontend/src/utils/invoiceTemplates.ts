@@ -1,6 +1,6 @@
 import { formatCurrency } from "@tms/shared-utils";
 import { isCustomerTransaction } from "./bookingFinancials";
-import { sortFlightsChronologically, parseFlightTimeMinutes, getFlightCalendarTimestamp } from "./flightSorting";
+import { sortFlightsChronologically, compareFlightsChronologically, parseFlightTimeMinutes, getFlightCalendarTimestamp } from "./flightSorting";
 // @ts-ignore
 import html2pdf from "html2pdf.js";
 
@@ -810,13 +810,13 @@ function generateTimelineHtml(booking: any): string {
       flightGroups[key] = sortFlightsChronologically(flightGroups[key]);
     });
 
-    // 3. Order the groups by earliest departure date
+    // 3. Order the groups by earliest departure date & time
     const sortedPnrKeys = Object.keys(flightGroups).sort((keyA, keyB) => {
       if (keyA === "No PNR Assigned") return 1;
       if (keyB === "No PNR Assigned") return -1;
-      return (
-        new Date(flightGroups[keyA][0].date).getTime() -
-        new Date(flightGroups[keyB][0].date).getTime()
+      return compareFlightsChronologically(
+        flightGroups[keyA][0],
+        flightGroups[keyB][0],
       );
     });
 
@@ -3728,8 +3728,10 @@ export function renderBookingInvoice(
     </tr>
   `;
 
-  const activeFlights = (booking.flightServices || []).filter(
-    (f: any) => f.status !== "CANCELLED",
+  const activeFlights = sortFlightsChronologically(
+    (booking.flightServices || []).filter(
+      (f: any) => f.status !== "CANCELLED",
+    ),
   );
 
   const servicesRows = [

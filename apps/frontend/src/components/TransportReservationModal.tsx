@@ -6,6 +6,7 @@ import Modal from './Modal';
 import { toast } from 'sonner';
 import { Loader2, Plane, Plus, X, Sparkles, Layers, Building2 } from 'lucide-react';
 import { OFFICIAL_DEFAULT_RATES, AL_SULTAN_DEFAULT_RATES } from '../pages/Catalog';
+import { sortFlightsChronologically } from '../utils/flightSorting';
 
 // Canonical unified sectors map across all vendors
 const CANONICAL_SECTORS: Record<string, { unified: string; aliases: string[] }> = {
@@ -1119,7 +1120,7 @@ export default function TransportReservationModal({
                           ? '-- Select Booking Flight to Add --'
                           : '+ Add Another Flight from Booking...'}
                       </option>
-                      {booking?.flightServices?.map((f: any) => {
+                      {sortFlightsChronologically(booking?.flightServices || []).map((f: any) => {
                         const isAlreadySelected = selectedFlights.some(
                           sf => sf.toUpperCase() === f.flightNo?.toUpperCase()
                         );
