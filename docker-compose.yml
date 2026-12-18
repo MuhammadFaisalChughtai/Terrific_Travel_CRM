@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tms_password}
       POSTGRES_DB: ${POSTGRES_DB:-tms_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,7 @@ services:
     container_name: tms-redis
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -40,8 +40,8 @@ services:
     container_name: tms-rabbitmq
     restart: always
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -55,8 +55,8 @@ services:
     container_name: tms-minio
     restart: always
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio_admin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_password}
@@ -78,7 +78,7 @@ services:
     container_name: tms-backend
     restart: always
     ports:
-      - "3081:3000"
+      - "127.0.0.1:3081:3000"
     volumes:
       - ./apps/backend/src:/usr/src/app/apps/backend/src
     environment:
@@ -86,6 +86,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://tms_user:tms_password@postgres:5432/tms_db?schema=public}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672}
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio}
       MINIO_PORT: ${MINIO_PORT:-9000}
@@ -134,7 +135,7 @@ services:
     container_name: tms-n8n
     restart: always
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     environment:
       - N8N_PORT=5678
       - N8N_HOST=${N8N_HOST:-n8n.terrifictravel.co.uk}
@@ -158,7 +159,7 @@ services:
     container_name: tms-frontend
     restart: always
     ports:
-      - "5174:5173"
+      - "127.0.0.1:5174:5173"
     volumes:
       - ./apps/frontend/src:/usr/src/app/apps/frontend/src
     environment:

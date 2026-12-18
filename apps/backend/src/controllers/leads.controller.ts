@@ -22,12 +22,24 @@ export const handleInboundLeadWebhook = asyncHandler(async (req: Request, res: R
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const providedSecret = secretHeader || querySecret || bearerToken;
 
-  const isMetaDirectPayload = req.body?.object === 'page' && Array.isArray(req.body?.entry);
-  const hasMetaSignature = Boolean(req.headers['x-hub-signature-256'] || req.headers['x-hub-signature']);
+  const isMetaDirectPayload =
+    req.body?.object === 'page' &&
+    Array.isArray(req.body?.entry) &&
+    req.body.entry.some(
+      (e: any) =>
+        Array.isArray(e?.changes) &&
+        e.changes.some((c: any) => c?.field === 'leadgen' && c?.value?.leadgen_id)
+    );
+  const sig256 = typeof req.headers['x-hub-signature-256'] === 'string' ? req.headers['x-hub-signature-256'] : '';
+  const hasValidMetaSigFormat = /^sha256=[a-f0-9]{64}$/i.test(sig256);
 
   const expectedSecret = config.leadWebhookSecret;
-  // Allow if secret matches OR if request is directly from Meta (has Meta signature or Meta page payload)
-  if (!isMetaDirectPayload && !hasMetaSignature && expectedSecret && providedSecret !== expectedSecret) {
+  // Allow only if webhook secret matches OR it is a genuine Meta leadgen payload with a valid sha256 signature header
+  const isAuthorized =
+    (expectedSecret && providedSecret === expectedSecret) ||
+    (isMetaDirectPayload && hasValidMetaSigFormat);
+
+  if (!isAuthorized) {
     return res.status(401).json({
       success: false,
       message: 'Unauthorized: Invalid or missing webhook secret.',

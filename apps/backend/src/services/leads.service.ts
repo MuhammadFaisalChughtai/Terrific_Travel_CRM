@@ -401,6 +401,52 @@ export class LeadsService {
     return this.saveInboundLead(payload);
   }
 
+  /**
+   * Detects automated pentest probes, vulnerability scanners, SQL injection payloads,
+   * and XSS attempts before saving inbound/website leads into the CRM database.
+   */
+  private detectSuspiciousLeadPayload(fields: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    message?: string;
+    rawText?: string;
+  }): string | null {
+    const name = (fields.name || '').trim();
+    const email = (fields.email || '').trim().toLowerCase();
+    const phone = (fields.phone || '').replace(/[^0-9]/g, '');
+    const combined = [name, email, fields.phone || '', fields.message || '', fields.rawText || '']
+      .filter(Boolean)
+      .join(' ');
+
+    // 1. Known pentest/scanner identifiers & example.com probe emails
+    if (/\b(pentest|pentest-probe|sqlmap|nikto|acunetix|nessus|burpsuite|zz\s*probe|nms_probe|l2s_debug_probe)\b/i.test(combined)) {
+      return 'Automated pentest/scanner signature detected';
+    }
+    if (email.endsWith('@example.com') || email.endsWith('@example.org') || email.endsWith('@example.net')) {
+      return 'Placeholder/test email domain (@example.com)';
+    }
+
+    // 2. Classic SQL injection payloads
+    const sqliPattern =
+      /(\b(?:or|and)\b\s+['"]?\d+['"]?\s*=\s*['"]?\d+['"]?|\bunion\s+(?:all\s+)?select\b|\bdrop\s+table\b|\bdelete\s+from\b|\binsert\s+into\b|\b(?:pg_sleep|sleep|benchmark)\s*\(|['"]\s*--\s*$|\/\*.*\*\/)/i;
+    if (sqliPattern.test(combined)) {
+      return 'SQL injection payload detected';
+    }
+
+    // 3. XSS / script injection payloads
+    if (/<script\b|javascript:|on(?:error|load|mouseover)\s*=/i.test(combined)) {
+      return 'XSS/script injection payload detected';
+    }
+
+    // 4. All-zero dummy phone number paired with probe/test text
+    if (phone.length >= 8 && /^0+$/.test(phone) && /\b(probe|test|scanner|audit)\b/i.test(combined)) {
+      return 'Dummy phone number with automated probe text';
+    }
+
+    return null;
+  }
+
   private async saveInboundLead(payload: any) {
     // Extract Lead Name
     let fullName =
@@ -490,6 +536,21 @@ export class LeadsService {
     }
 
     const finalNotes = notesParts.join('\n');
+
+    // Reject automated pentest probes, SQLi payloads, and XSS bot submissions
+    const suspiciousReason = this.detectSuspiciousLeadPayload({
+      name: fullName,
+      email,
+      phone: phoneNumber,
+      message: typeof payload.notes === 'string' ? payload.notes : '',
+      rawText: finalNotes,
+    });
+    if (suspiciousReason) {
+      logger.warn(
+        `[LeadSecurityFilter] Rejected suspicious inbound lead "${fullName}" (${email || phoneNumber}): ${suspiciousReason}`
+      );
+      throw new BadRequestException(`Rejected suspicious lead payload: ${suspiciousReason}`);
+    }
 
     // Query active agents eligible for round-robin lead assignment
     let eligibleAgents = await prisma.user.findMany({
@@ -601,6 +662,7 @@ export class LeadsService {
       }
 
       let syncedCount = 0;
+      let skippedSuspiciousCount = 0;
       for (const enquiry of leadsList) {
         const enquiryId = enquiry.id || enquiry._id;
         const name = (enquiry.name || enquiry.fullName || '').trim();
@@ -608,6 +670,22 @@ export class LeadsService {
         const email = (enquiry.email || '').trim();
 
         if (!name && !phone && !email) continue;
+
+        // Skip automated pentest probes / SQLi / bot submissions from the website enquiry table
+        const suspiciousReason = this.detectSuspiciousLeadPayload({
+          name,
+          email,
+          phone,
+          message: typeof enquiry.message === 'string' ? enquiry.message : '',
+          rawText: typeof enquiry.tripDetails === 'string' ? enquiry.tripDetails : JSON.stringify(enquiry.tripDetails || ''),
+        });
+        if (suspiciousReason) {
+          skippedSuspiciousCount++;
+          logger.warn(
+            `[WebsiteSyncSecurityFilter] Skipped suspicious enquiry #${enquiryId || 'unknown'} ("${name}", ${email || phone}): ${suspiciousReason}`
+          );
+          continue;
+        }
 
         // Check if lead already exists in CRM
         const existing = await prisma.lead.findFirst({
@@ -662,8 +740,9 @@ export class LeadsService {
       return {
         success: true,
         syncedCount,
+        skippedSuspiciousCount,
         totalWebsiteLeads: leadsList.length,
-        message: `Successfully synced ${syncedCount} new lead(s) from website into Leads Log Book.`,
+        message: `Successfully synced ${syncedCount} new lead(s) from website into Leads Log Book.${skippedSuspiciousCount > 0 ? ` Filtered out ${skippedSuspiciousCount} suspicious bot/pentest submission(s).` : ''}`,
       };
     } catch (err: any) {
       logger.error('[WebsiteSyncError]', err);

@@ -44,6 +44,7 @@ export const config = {
   redis: {
     host: process.env.REDIS_HOST || 'localhost',
     port: Number(process.env.REDIS_PORT) || 6379,
+    password: (process.env.REDIS_PASSWORD || '').trim() || undefined,
   },
   rabbitmq: {
     url: process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672',
@@ -69,6 +70,7 @@ export const prisma = new PrismaClient();
 export const redis = new Redis({
   host: config.redis.host,
   port: config.redis.port,
+  ...(config.redis.password ? { password: config.redis.password } : {}),
   lazyConnect: true,
 });
 
