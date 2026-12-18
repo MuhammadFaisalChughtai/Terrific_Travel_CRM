@@ -99,11 +99,50 @@ function useSilentRefresh() {
   }, [accessToken, refreshToken, clearAuth]);
 }
 
+function useSyncUserPermissions() {
+  const accessToken = useAuthStore((state) => state.accessToken);
+
+  useEffect(() => {
+    if (!accessToken) return;
+
+    let cancelled = false;
+    const syncMe = async () => {
+      try {
+        const res = await apiClient.get("/auth/me");
+        const freshUser = res.data?.data;
+        if (!cancelled && freshUser) {
+          const currentUser = useAuthStore.getState().user;
+          if (currentUser) {
+            useAuthStore.setState({
+              user: {
+                ...currentUser,
+                ...freshUser,
+                roles: freshUser.roles || currentUser.roles,
+                permissions: freshUser.permissions || currentUser.permissions,
+              },
+            });
+          }
+        }
+      } catch {
+        // Ignore transient sync errors; axios interceptor handles 401/403
+      }
+    };
+
+    syncMe();
+    window.addEventListener("focus", syncMe);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", syncMe);
+    };
+  }, [accessToken]);
+}
+
 function AppRouter() {
   const theme = useThemeStore((state) => state.theme);
   const user = useAuthStore((state) => state.user);
 
   useSilentRefresh();
+  useSyncUserPermissions();
 
   useEffect(() => {
     const root = window.document.documentElement;

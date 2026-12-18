@@ -85,8 +85,8 @@ export const updateStatus = asyncHandler(async (req: AuthenticatedRequest, res: 
 export const toggleLock = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   // Only admins can lock/unlock — use canFinalizeMargin-level check
-  if (!BookingsPolicy.isAdmin(req.user)) {
-    throw new ForbiddenException('Forbidden: Only admins can lock or unlock bookings.');
+  if (!BookingsPolicy.canLock(req.user)) {
+    throw new ForbiddenException('Forbidden: You do not have permission to lock or unlock bookings.');
   }
   const result = await bookingsService.toggleLock(id, req.user!.id);
   res.status(200).json({

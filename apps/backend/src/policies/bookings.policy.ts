@@ -40,6 +40,16 @@ export class BookingsPolicy {
     return false;
   }
 
+  private static hasPermission(user: any, requiredPerm: string): boolean {
+    if (!user || !Array.isArray(user.permissions)) return false;
+    const perms: string[] = user.permissions;
+    if (perms.includes('*') || perms.includes('all')) return true;
+    if (perms.includes(requiredPerm)) return true;
+    const [module] = requiredPerm.split(':');
+    if (module && perms.includes(`${module}:*`)) return true;
+    return false;
+  }
+
   static isLocked(booking: any): boolean {
     if (!booking) return false;
     return booking.lockedStatus === 'LOCKED' || booking.isLocked === true;
@@ -47,9 +57,12 @@ export class BookingsPolicy {
 
   static canViewAll(user: any): boolean {
     if (!user) return false;
+    if (this.hasPermission(user, 'bookings:read') || this.hasPermission(user, 'bookings:edit_any')) {
+      return true;
+    }
     const roles = this.cleanRoles(user);
     return roles.some((r) =>
-      ['SUPERADMIN', 'ADMIN', 'ADMINISTRATOR', 'MANAGER', 'BRANCHMANAGER', 'FLIGHTEXECUTIVE', 'AGENT', 'TRAVELAGENT'].includes(r)
+      ['SUPERADMIN', 'ADMIN', 'ADMINISTRATOR', 'ROOT', 'MANAGER', 'BRANCHMANAGER', 'FLIGHTEXECUTIVE', 'AGENT', 'TRAVELAGENT'].includes(r)
     );
   }
 
@@ -61,15 +74,20 @@ export class BookingsPolicy {
 
   static canCreate(user: any): boolean {
     if (!user) return false;
+    if (this.hasPermission(user, 'bookings:create')) return true;
     return this.canViewAll(user);
   }
 
+  static canLock(user: any): boolean {
+    if (!user) return false;
+    return this.isAdmin(user) || this.hasPermission(user, 'bookings:lock');
+  }
+
   /**
-   * Only Admin or the non-locked Booking Owner can edit/modify general booking details,
+   * Admins, users with dynamic PBAC 'bookings:edit_any' permission (on non-locked bookings),
+   * or the non-locked Booking Owner can edit/modify general booking details,
    * passengers, accommodations, transports, visas, and payments.
-   * If the Flight Executive or Manager registered/owns the booking, they can edit their own booking!
-   * On bookings owned by other agents, Flight Executives have flight-only edit rights.
-   * Locked bookings are strictly view-only for all agents & managers.
+   * Locked bookings are strictly view-only for non-admins.
    */
   static canEdit(user: any, booking: any): boolean {
     if (!user || !booking) return false;
@@ -78,14 +96,16 @@ export class BookingsPolicy {
     // Locked bookings cannot be edited by non-admins
     if (this.isLocked(booking)) return false;
 
-    // Both Flight Executive and Manager can edit bookings they registered / own!
-    // On other agents' bookings, Flight Executive cannot edit non-flight details.
+    // Dynamic PBAC: users granted 'bookings:edit_any' (e.g., Manager) can edit any non-locked booking
+    if (this.hasPermission(user, 'bookings:edit_any')) return true;
+
+    // Booking owners can edit their own bookings
     return this.isOwner(user, booking);
   }
 
   /**
    * Flight editing permissions:
-   * Admins, Flight Executives (even if not owner, but if not locked unless admin),
+   * Admins, users with 'bookings:edit_any' or 'flights:manage', Flight Executives,
    * or non-locked Booking Owner.
    */
   static canEditFlights(user: any, booking: any): boolean {
@@ -95,8 +115,14 @@ export class BookingsPolicy {
     // Locked bookings cannot be edited by non-admins
     if (this.isLocked(booking)) return false;
 
-    // Flight Executive can add/edit flights across bookings
-    if (this.isFlightExecutive(user)) return true;
+    // Dynamic PBAC: edit_any or flights:manage, or Flight Executive role
+    if (
+      this.hasPermission(user, 'bookings:edit_any') ||
+      this.hasPermission(user, 'flights:manage') ||
+      this.isFlightExecutive(user)
+    ) {
+      return true;
+    }
 
     // Booking owner can add/edit flights
     return this.isOwner(user, booking);
@@ -120,7 +146,7 @@ export class BookingsPolicy {
   }
 
   static canAssign(user: any): boolean {
-    return this.isAdmin(user) || this.isManager(user);
+    return this.isAdmin(user) || this.isManager(user) || this.hasPermission(user, 'bookings:edit_any');
   }
 
   static canFinalizeMargin(user: any): boolean {
@@ -129,13 +155,13 @@ export class BookingsPolicy {
 
   /**
    * Installment Plan Ownership:
-   * Only the booking's assigned agent (or admin) can create, modify, or delete
-   * the installment amounts and dates.
+   * Admins, users with 'bookings:edit_any', or the booking's assigned agent can manage installments.
    */
   static canManageInstallments(user: any, booking: any): boolean {
     if (!user || !booking) return false;
     if (this.isAdmin(user)) return true;
     if (this.isLocked(booking)) return false;
+    if (this.hasPermission(user, 'bookings:edit_any')) return true;
     return this.isOwner(user, booking);
   }
 }

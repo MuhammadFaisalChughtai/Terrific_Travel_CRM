@@ -67,6 +67,7 @@ import VisaReservationModal from "./VisaReservationModal";
 import AdditionalServiceModal from "./AdditionalServiceModal";
 import BookingTransactionModal from "./BookingTransactionModal";
 import { useAuthStore } from "../store/auth.store";
+import { usePermission } from "../hooks/usePermission";
 import { sortFlightsChronologically, compareFlightsChronologically, parseFlightTimeMinutes } from "../utils/flightSorting";
 import {
   printDocument,
@@ -972,14 +973,18 @@ export default function BookingManager({
       !!booking?.agent?.email &&
       booking.agent.email.trim().toLowerCase() === user.email.trim().toLowerCase());
 
+  const { can } = usePermission();
+  const hasEditAnyPermission = can("bookings:edit_any");
+  const hasManageFlightsPermission = can("flights:manage");
+
   const isLocked = booking?.lockedStatus === "LOCKED" || booking?.isLocked === true;
 
-  // canEdit: admins always can; non-admins only if they own the booking AND it's not locked.
-  // If Flight Executive or Manager is the booking owner, they have full edit access to their own registered booking!
-  // On other agents' bookings, Flight Executive has flight-only edit rights (canEditFlights).
-  const isOwner = isAdminUser || (!isLocked && isBookingOwner);
-  // canEditFlights: Admins, Flight Executives (across all bookings), or non-locked Booking Owners can add/edit flights
-  const canEditFlights = isAdminUser || (!isLocked && (isBookingOwner || isFlightExecutive));
+  // canEdit: admins always can; non-admins if booking is not locked AND they either own it or have PBAC 'bookings:edit_any'.
+  const isOwner = isAdminUser || (!isLocked && (isBookingOwner || hasEditAnyPermission));
+  // canEditFlights: Admins, or non-locked Booking Owners / Flight Executives / users with 'bookings:edit_any' or 'flights:manage'
+  const canEditFlights =
+    isAdminUser ||
+    (!isLocked && (isBookingOwner || isFlightExecutive || hasEditAnyPermission || hasManageFlightsPermission));
   // Alias for explicit intent
   const canEdit = isOwner;
 

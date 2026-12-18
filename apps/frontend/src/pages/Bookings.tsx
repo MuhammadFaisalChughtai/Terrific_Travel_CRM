@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../api/client";
 import { useBookingStore } from "../store/booking.store";
 import { useAuthStore } from "../store/auth.store";
+import { usePermission } from "../hooks/usePermission";
 import { formatCurrency } from "@tms/shared-utils";
 import {
   CalendarRange,
@@ -43,6 +44,9 @@ import {
 export default function Bookings() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
+  const { can } = usePermission();
+  const hasEditAnyPermission = can("bookings:edit_any");
+  const hasManageFlightsPermission = can("flights:manage");
   const [searchParams] = useSearchParams();
   // Role detection
   const cleanRoles = (user?.roles || []).map((r: any) => {
@@ -723,8 +727,14 @@ export default function Bookings() {
                             user.email.trim().toLowerCase());
 
                       const isRowLocked = booking.lockedStatus === "LOCKED" || booking.isLocked === true;
-                      // Can edit this row: admins always, non-admins if they own it, and Flight Executives for flights
-                      const canEditRow = isAdmin || (!isRowLocked && (isOwner || isFlightExecutive));
+                      // Can edit this row: admins always, non-admins if not locked and they own it or have edit_any / flights:manage / Flight Executive
+                      const canEditRow =
+                        isAdmin ||
+                        (!isRowLocked &&
+                          (isOwner ||
+                            isFlightExecutive ||
+                            hasEditAnyPermission ||
+                            hasManageFlightsPermission));
                       // Can see margin/profit: admins, managers, or the booking owner (Flight Executives strictly excluded)
                       const canViewRowMarginProfit = !isFlightExecutive && (isAdmin || isManager || !isAgent || isOwner);
                       const hasPriceIncrease =

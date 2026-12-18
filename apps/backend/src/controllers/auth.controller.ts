@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { authService } from '../services/auth.service';
 import { asyncHandler } from '../middleware/async.middleware';
+import { AuthenticatedRequest } from '../middleware/auth.middleware';
 
 export const register = asyncHandler(async (req: Request, res: Response) => {
   const result = await authService.register(req.body);
@@ -48,5 +49,12 @@ export const verifyEmail = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     data: result,
+  });
+});
+
+export const me = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  res.status(200).json({
+    success: true,
+    data: req.user,
   });
 });
