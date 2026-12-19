@@ -2377,6 +2377,26 @@ export default function BookingManager({
                     </div>
                   )}
 
+                  {/* Actual Profit (Gross Profit before Agent Margin) */}
+                  {canViewMarginProfit && (
+                    <div className="bg-card p-3.5 rounded-lg shadow-sm border border-border flex flex-col justify-between">
+                      <div className="flex items-center gap-1 text-teal-600 dark:text-teal-400 mb-1">
+                        <TrendingUp size={12} />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                          Actual Profit
+                        </span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[15px] font-bold text-teal-700 dark:text-teal-400">
+                          {formatCurrency(rawProfit)}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-semibold mt-0.5">
+                          Before Agent Margin
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Agent Margin — Separate Original, Additional, & Reduced if price adjusted */}
                   {canViewMarginProfit && (
                     <>
