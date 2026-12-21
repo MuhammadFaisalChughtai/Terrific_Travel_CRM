@@ -1,5 +1,6 @@
 import { prisma } from '../config';
 import { BadRequestException, NotFoundException } from '../middleware/error.middleware';
+import { leavesService } from './leaves.service';
 
 export class AttendanceService {
   async checkIn(userId: string) {
@@ -129,6 +130,9 @@ export class AttendanceService {
         }
       });
     }
+
+    // Ensure no absence auto-deduction remains for today once checked in
+    await leavesService.removeAbsenceCasualDeduction(agentId, today).catch(() => {});
 
     return record;
   }
@@ -446,10 +450,28 @@ export class AttendanceService {
       updateData.lateMinutes = Number(data.lateMinutes) || 0;
     }
 
-    return prisma.attendance.update({
+    const updated = await prisma.attendance.update({
       where: { id },
       data: updateData
     });
+
+    // Synchronize Casual Leave auto-deduction with attendance status changes in real time
+    try {
+      if (data.status === 'ABSENT') {
+        await leavesService.recordAbsenceCasualDeduction(
+          updated.agentId,
+          updated.date,
+          updated.id,
+          'Auto-deducted 1 Casual Leave (attendance marked ABSENT)'
+        );
+      } else if (data.status === 'PRESENT' || data.status === 'ON_LEAVE') {
+        await leavesService.removeAbsenceCasualDeduction(updated.agentId, updated.date);
+      }
+    } catch (syncErr) {
+      // Do not fail attendance update if leave sync encounters an edge case
+    }
+
+    return updated;
   }
 }
 

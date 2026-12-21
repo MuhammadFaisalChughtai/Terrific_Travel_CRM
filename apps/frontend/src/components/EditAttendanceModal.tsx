@@ -35,6 +35,10 @@ export default function EditAttendanceModal({ isOpen, onClose, record }: EditAtt
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["my-leave-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-leave-balances"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-leave-deductions"] });
       toast.success("Attendance updated successfully");
       onClose();
     },

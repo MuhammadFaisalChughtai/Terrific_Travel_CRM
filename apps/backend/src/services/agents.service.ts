@@ -88,6 +88,7 @@ export class AgentsService {
           shiftStartTime: data.shiftStartTime || '09:00',
           shiftEndTime: data.shiftEndTime || '17:00',
           gracePeriodMinutes: data.gracePeriodMinutes !== undefined ? Number(data.gracePeriodMinutes) : 15,
+          joiningDate: data.joiningDate ? new Date(`${String(data.joiningDate).slice(0, 10)}T00:00:00.000Z`) : new Date(),
           passwordHash,
           walletBalance: 0.0, // Initial wallet balance defaults to 0.0, non-editable
           slabs: {
@@ -163,6 +164,12 @@ export class AgentsService {
       holidayGracePeriodMinutes: data.holidayGracePeriodMinutes !== undefined ? Number(data.holidayGracePeriodMinutes) : undefined,
       isHolidayOff: data.isHolidayOff !== undefined ? Boolean(data.isHolidayOff) : undefined,
       workDays: data.workDays !== undefined ? data.workDays : undefined,
+      joiningDate:
+        data.joiningDate !== undefined
+          ? data.joiningDate
+            ? new Date(`${String(data.joiningDate).slice(0, 10)}T00:00:00.000Z`)
+            : null
+          : undefined,
     };
 
     if (data.password) {

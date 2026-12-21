@@ -24,6 +24,7 @@ import payrollRoutes from './payroll.routes';
 import issuanceRoutes from './issuance.routes';
 import agentMonitorRoutes from './agent-monitor.routes';
 import catalogRoutes from './catalog.routes';
+import leavesRoutes from './leaves.routes';
 
 const router = Router();
 
@@ -52,5 +53,6 @@ router.use('/payroll', payrollRoutes);
 router.use('/issuance', issuanceRoutes);
 router.use('/agent-monitor', agentMonitorRoutes);
 router.use('/catalog', catalogRoutes);
+router.use('/leaves', leavesRoutes);
 
 export default router;

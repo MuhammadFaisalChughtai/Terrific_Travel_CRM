@@ -1,10 +1,11 @@
 import cron from 'node-cron';
 import { prisma, logger } from '../config';
+import { leavesService, isAgentWorkingDay } from '../services/leaves.service';
 
 export const startAttendanceCron = () => {
   // Run at 23:59 every day
   cron.schedule('59 23 * * *', async () => {
-    logger.info('Running daily attendance check...');
+    logger.info('Running daily attendance & casual leave auto-deduction check...');
     try {
       const today = new Date();
       today.setUTCHours(0, 0, 0, 0);
@@ -14,6 +15,21 @@ export const startAttendanceCron = () => {
       });
 
       for (const agent of agents) {
+        // Skip scheduled off-days (weekends/off-days configured on employee timetable)
+        if (!isAgentWorkingDay(agent, today)) {
+          continue;
+        }
+
+        // Check if employee has an approved leave covering today
+        const approvedLeave = await prisma.leaveRequest.findFirst({
+          where: {
+            agentId: agent.id,
+            status: 'APPROVED',
+            startDate: { lte: today },
+            endDate: { gte: today },
+          },
+        });
+
         const record = await prisma.attendance.findUnique({
           where: {
             agentId_date: {
@@ -23,17 +39,49 @@ export const startAttendanceCron = () => {
           }
         });
 
+        if (approvedLeave) {
+          if (!record) {
+            await prisma.attendance.create({
+              data: {
+                agentId: agent.id,
+                date: today,
+                status: 'ON_LEAVE',
+              },
+            });
+          } else if (record.status !== 'ON_LEAVE' && !record.checkInTime) {
+            await prisma.attendance.update({
+              where: { id: record.id },
+              data: { status: 'ON_LEAVE' },
+            });
+          }
+          continue;
+        }
+
         if (!record) {
-          // Agent forgot to check in at all
-          await prisma.attendance.create({
+          // Employee failed to mark attendance on a working day -> mark ABSENT & auto-deduct 1 Casual Leave
+          const created = await prisma.attendance.create({
             data: {
               agentId: agent.id,
               date: today,
               status: 'ABSENT'
             }
           });
-          logger.info(`Marked agent ${agent.id} as ABSENT (No check-in)`);
-        } else if (record.checkInTime && !record.checkOutTime) {
+          await leavesService.recordAbsenceCasualDeduction(
+            agent.id,
+            today,
+            created.id,
+            'Auto-deducted 1 Casual Leave (no attendance marked on working day)'
+          );
+          logger.info(`Marked agent ${agent.id} as ABSENT (No check-in) and deducted 1 Casual Leave`);
+        } else if (record.status === 'ABSENT') {
+          // Ensure casual leave deduction exists for an ABSENT record
+          await leavesService.recordAbsenceCasualDeduction(
+            agent.id,
+            today,
+            record.id,
+            'Auto-deducted 1 Casual Leave (marked ABSENT on working day)'
+          );
+        } else if (record.checkInTime && !record.checkOutTime && record.status !== 'ON_LEAVE') {
           // Agent checked in but forgot to check out
           await prisma.attendance.update({
             where: { id: record.id },
@@ -42,7 +90,7 @@ export const startAttendanceCron = () => {
           logger.info(`Marked agent ${agent.id} as ABSENT (Forgot check-out)`);
         }
       }
-      logger.info('Daily attendance check completed.');
+      logger.info('Daily attendance & casual leave check completed.');
     } catch (err) {
       logger.error('Error running daily attendance check:', err);
     }

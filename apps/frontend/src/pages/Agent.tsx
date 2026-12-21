@@ -28,6 +28,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -77,6 +78,7 @@ interface Agent {
   shiftStartTime?: string;
   shiftEndTime?: string;
   gracePeriodMinutes?: number;
+  joiningDate?: string | null;
   createdAt: string;
   slabs: Slab[];
 }
@@ -147,6 +149,7 @@ export default function AgentPage() {
   const [shiftStartTime, setShiftStartTime] = useState("09:00");
   const [shiftEndTime, setShiftEndTime] = useState("17:00");
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState(15);
+  const [joiningDate, setJoiningDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [slabs, setSlabs] = useState<
     Array<{
       minSales: number | "";
@@ -299,6 +302,7 @@ export default function AgentPage() {
     setShiftStartTime("09:00");
     setShiftEndTime("17:00");
     setGracePeriodMinutes(15);
+    setJoiningDate(new Date().toISOString().split("T")[0]);
     setSlabs(DEFAULT_SLABS_INIT);
     setErrors({});
     setIsFormModalOpen(true);
@@ -322,6 +326,13 @@ export default function AgentPage() {
     setShiftStartTime(agent.shiftStartTime || "09:00");
     setShiftEndTime(agent.shiftEndTime || "17:00");
     setGracePeriodMinutes(agent.gracePeriodMinutes ?? 15);
+    setJoiningDate(
+      agent.joiningDate
+        ? new Date(agent.joiningDate).toISOString().split("T")[0]
+        : agent.createdAt
+          ? new Date(agent.createdAt).toISOString().split("T")[0]
+          : new Date().toISOString().split("T")[0]
+    );
     setSlabs(
       agent.slabs
         ? agent.slabs.map((s) => ({
@@ -427,6 +438,7 @@ export default function AgentPage() {
       shiftStartTime,
       shiftEndTime,
       gracePeriodMinutes: Number(gracePeriodMinutes) || 15,
+      joiningDate: joiningDate || null,
       slabs: validatedSlabs,
     };
 
@@ -551,6 +563,11 @@ export default function AgentPage() {
                               <span className="font-mono font-medium text-emerald-600 dark:text-emerald-400">Rs. {Number(agent.basicSalary).toLocaleString()}</span>
                             </>
                           ) : null}
+                          <span>•</span>
+                          <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                            <Calendar size={9} className="text-primary/70" />
+                            Joined {new Date(agent.joiningDate || agent.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                          </span>
                         </div>
                       </td>
                       <td className="py-2.5 px-5">
@@ -818,6 +835,17 @@ export default function AgentPage() {
                     <option value="Inactive">Inactive</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Joining Date (for Annual Leave Allocation: 12 CL + 12 SL) */}
+              <div>
+                <FieldLabel icon={Calendar} label="Joining Date (Auto-Allocates 12 CL & 12 SL / Year)" />
+                <input
+                  type="date"
+                  value={joiningDate}
+                  onChange={(e) => setJoiningDate(e.target.value)}
+                  className={fieldCls}
+                />
               </div>
 
               {/* GDS + Client */}

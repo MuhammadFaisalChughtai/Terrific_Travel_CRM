@@ -12,6 +12,7 @@ import WaiveFineModal from "../components/WaiveFineModal";
 import IssueBonusModal from "../components/IssueBonusModal";
 import Pagination from "../components/Pagination";
 import AgentTimetablesModal from "../components/AgentTimetablesModal";
+import { MyLeavesPanel, OrgLeavesManagementPanel } from "../components/LeaveManagementSection";
 
 interface AttendanceRecord {
   id: string;
@@ -112,12 +113,19 @@ export default function Attendance() {
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
   const isAdmin = user?.roles.some((r) => {
-    const up = r.toUpperCase();
-    return ["SUPER_ADMIN", "ADMIN"].includes(up);
+    const up = r.toUpperCase().replace(/[\s_-]+/g, "");
+    return ["SUPERADMIN", "ADMIN", "ADMINISTRATOR", "ROOT"].includes(up);
+  });
+  const isManager = !isAdmin && user?.roles.some((r) => {
+    const up = r.toUpperCase().replace(/[\s_-]+/g, "");
+    return ["MANAGER", "BRANCHMANAGER"].includes(up);
   });
   const canViewAudit = isAdmin;
+  const canManageLeaves = isAdmin || isManager;
 
-  const [activeTab, setActiveTab] = useState<"log" | "sheet" | "fines" | "bonuses">(canViewAudit ? "sheet" : "log");
+  const [activeTab, setActiveTab] = useState<"log" | "sheet" | "fines" | "bonuses" | "leaves">(
+    canViewAudit ? "sheet" : canManageLeaves ? "leaves" : "log"
+  );
 
   const [filters, setFilters] = useState({
     agentId: "all",
@@ -748,47 +756,66 @@ export default function Attendance() {
             </div>
           </div>
         </div>
+
+        {/* Employee Personal Leave Balances, Application & History */}
+        <MyLeavesPanel />
       </div>
     );
   };
 
   return (
     <div className="space-y-6">
-      {canViewAudit && (
-        <div className="flex border-b border-border mb-6">
-          <button
-            onClick={() => setActiveTab("sheet")}
-            className={`px-4 py-2 font-bold text-sm border-b-2 transition-all ${
-              activeTab === "sheet"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Staff Auditing Sheet
-          </button>
-          <button
-            onClick={() => setActiveTab("fines")}
-            className={`px-4 py-2 font-bold text-sm border-b-2 transition-all ${
-              activeTab === "fines"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Staff Fines &amp; Penalties
-          </button>
-          <button
-            onClick={() => setActiveTab("bonuses")}
-            className={`px-4 py-2 font-bold text-sm border-b-2 transition-all ${
-              activeTab === "bonuses"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Staff Bonuses &amp; Rewards
-          </button>
+      {(canViewAudit || canManageLeaves) && (
+        <div className="flex flex-wrap border-b border-border mb-6">
+          {canViewAudit && (
+            <>
+              <button
+                onClick={() => setActiveTab("sheet")}
+                className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+                  activeTab === "sheet"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Staff Auditing Sheet
+              </button>
+              <button
+                onClick={() => setActiveTab("fines")}
+                className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+                  activeTab === "fines"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Staff Fines &amp; Penalties
+              </button>
+              <button
+                onClick={() => setActiveTab("bonuses")}
+                className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+                  activeTab === "bonuses"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Staff Bonuses &amp; Rewards
+              </button>
+            </>
+          )}
+          {canManageLeaves && (
+            <button
+              onClick={() => setActiveTab("leaves")}
+              className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+                activeTab === "leaves"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Leave Management
+            </button>
+          )}
           <button
             onClick={() => setActiveTab("log")}
-            className={`px-4 py-2 font-bold text-sm border-b-2 transition-all ${
+            className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
               activeTab === "log"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -1464,6 +1491,16 @@ export default function Attendance() {
               </div>
             )}
           </div>
+        </div>
+      ) : canManageLeaves && activeTab === "leaves" ? (
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">Employee Leave Management</h2>
+            <p className="text-muted-foreground text-xs">
+              Review and approve/reject employee leave requests, monitor annual Casual &amp; Sick Leave balances (12 CL + 12 SL), and audit automatic absence deductions.
+            </p>
+          </div>
+          <OrgLeavesManagementPanel />
         </div>
       ) : (
         renderLogAttendance()

@@ -19,6 +19,24 @@ enum BookingStatus {
 enum AttendanceStatus {
   PRESENT
   ABSENT
+  ON_LEAVE
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeaveDeductionSource {
+  APPROVED_LEAVE
+  ABSENCE_AUTO_DEDUCTION
+  MANUAL_ADJUSTMENT
 }
 
 enum FineType {
@@ -116,6 +134,7 @@ model User {
   paidAdditionalVisaMargins        VisaPriceAdjustment[]              @relation("PaidAdditionalVisaMargins")
   adjustedAdditionalServicePrices  AdditionalServicePriceAdjustment[] @relation("AdjustedAdditionalServicePrices")
   paidAdditionalOtherMargins       AdditionalServicePriceAdjustment[] @relation("PaidAdditionalOtherMargins")
+  reviewedLeaveRequests            LeaveRequest[]                     @relation("ReviewedLeaveRequests")
 }
 
 enum LeadStatus {
@@ -507,6 +526,7 @@ model Agent {
   holidayGracePeriodMinutes Int?        @default(15)
   isHolidayOff              Boolean     @default(true)
   workDays                  String?     @default("Mon,Tue,Wed,Thu,Fri")
+  joiningDate               DateTime?   @db.Date
   createdAt                  DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
   slabs         AgentSlab[]
@@ -520,6 +540,8 @@ model Agent {
   fines             AgentFine[]
   bonuses           AgentBonus[]
   payslips          Payslip[]
+  leaveRequests     LeaveRequest[]
+  leaveDeductions   LeaveDeduction[]
 }
 
 model AgentSlab {
@@ -1078,10 +1100,54 @@ model Attendance {
   hasBonus       Boolean          @default(false)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
-  fines         AgentFine[]
-  bonuses       AgentBonus[]
+  fines           AgentFine[]
+  bonuses         AgentBonus[]
+  leaveDeductions LeaveDeduction[]
 
   @@unique([agentId, date])
+}
+
+model LeaveRequest {
+  id            String             @id @default(uuid())
+  agentId       String
+  agent         Agent              @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  leaveType     LeaveType
+  startDate     DateTime           @db.Date
+  endDate       DateTime           @db.Date
+  totalDays     Int
+  reason        String             @db.Text
+  status        LeaveRequestStatus @default(PENDING)
+  reviewedById  String?
+  reviewedBy    User?              @relation("ReviewedLeaveRequests", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  reviewNotes   String?            @db.Text
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  deductions    LeaveDeduction[]
+
+  @@index([agentId, status])
+  @@index([startDate, endDate])
+}
+
+model LeaveDeduction {
+  id             String               @id @default(uuid())
+  agentId        String
+  agent          Agent                @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  leaveRequestId String?
+  leaveRequest   LeaveRequest?        @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+  attendanceId   String?
+  attendance     Attendance?          @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  leaveType      LeaveType
+  date           DateTime             @db.Date
+  days           Float                @default(1.0)
+  source         LeaveDeductionSource
+  cycleStart     DateTime             @db.Date
+  cycleEnd       DateTime             @db.Date
+  notes          String?              @db.Text
+  createdAt      DateTime             @default(now())
+
+  @@unique([agentId, date, source])
+  @@index([agentId, cycleStart, cycleEnd])
 }
 
 model AgentFine {
