@@ -564,6 +564,11 @@ export default function Attendance() {
           )}
         </div>
 
+        {/* Employee Personal Leave Balances, Application & History — Placed immediately after Check-In/Out */}
+        <div className="pt-4 border-t border-border">
+          <MyLeavesPanel />
+        </div>
+
         {/* Agent Fines Summary Ledger */}
         <div className="space-y-4 pt-4 border-t border-border">
           <div className="flex items-center justify-between">
@@ -756,9 +761,6 @@ export default function Attendance() {
             </div>
           </div>
         </div>
-
-        {/* Employee Personal Leave Balances, Application & History */}
-        <MyLeavesPanel />
       </div>
     );
   };
