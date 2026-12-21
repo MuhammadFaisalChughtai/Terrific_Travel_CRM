@@ -266,7 +266,7 @@ export function MyLeavesPanel() {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">Casual Leaves (CL)</h4>
-                  <p className="text-[10px] text-muted-foreground">Auto-allocated annually on joining date</p>
+                  <p className="text-[10px] text-muted-foreground">Resets annually on 1 January</p>
                 </div>
               </div>
               {balance.casual.autoDeducted > 0 && (
@@ -308,7 +308,7 @@ export function MyLeavesPanel() {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">Sick Leaves (SL)</h4>
-                  <p className="text-[10px] text-muted-foreground">Auto-allocated annually on joining date</p>
+                  <p className="text-[10px] text-muted-foreground">Resets annually on 1 January</p>
                 </div>
               </div>
               {balance.sick.pendingDays > 0 && (

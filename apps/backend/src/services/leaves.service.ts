@@ -25,39 +25,20 @@ export function toUtcDateOnly(input: string | Date): Date {
 }
 
 /**
- * Computes the employee's active 12-month leave cycle [cycleStart, cycleEnd]
- * anchored to their joining date (falling back to account createdAt).
- * Each 12-month anniversary automatically allocates a fresh 12 CL + 12 SL.
+ * Computes the active annual leave cycle [cycleStart, cycleEnd].
+ * Resets automatically every year on 1 January (01 Jan – 31 Dec) with a fresh 12 CL + 12 SL.
+ * Employee's joiningDate is still preserved and returned for HR records.
  */
 export function computeLeaveCycle(joiningDateInput: Date | null | undefined, fallbackCreatedAt: Date, refDateInput?: Date) {
-  const anchor = toUtcDateOnly(joiningDateInput || fallbackCreatedAt || new Date());
+  const joiningDate = toUtcDateOnly(joiningDateInput || fallbackCreatedAt || new Date());
   const ref = toUtcDateOnly(refDateInput || new Date());
+  const year = ref.getUTCFullYear();
 
-  const anchorMonth = anchor.getUTCMonth();
-  const anchorDay = anchor.getUTCDate();
-
-  let cycleStartYear = ref.getUTCFullYear();
-  let cycleStart = new Date(Date.UTC(cycleStartYear, anchorMonth, anchorDay));
-
-  // If the anniversary in ref's year hasn't arrived yet, the active cycle started the previous year
-  if (cycleStart.getTime() > ref.getTime()) {
-    cycleStartYear -= 1;
-    cycleStart = new Date(Date.UTC(cycleStartYear, anchorMonth, anchorDay));
-  }
-
-  // If employee's joining date is in the future, anchor directly to their joining date
-  if (anchor.getTime() > ref.getTime()) {
-    cycleStart = anchor;
-  }
-
-  // cycleEnd is 1 day before the next annual anniversary
-  const nextAnniversary = new Date(
-    Date.UTC(cycleStart.getUTCFullYear() + 1, cycleStart.getUTCMonth(), cycleStart.getUTCDate())
-  );
-  const cycleEnd = new Date(nextAnniversary.getTime() - 24 * 60 * 60 * 1000);
+  const cycleStart = new Date(Date.UTC(year, 0, 1));
+  const cycleEnd = new Date(Date.UTC(year, 11, 31));
 
   return {
-    joiningDate: anchor,
+    joiningDate,
     cycleStart,
     cycleEnd,
   };
