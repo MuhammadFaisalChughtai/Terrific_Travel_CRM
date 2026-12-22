@@ -303,17 +303,33 @@ export default function RecalculateMarginModal({ startDate, endDate, agentId, da
                                     onChange={() => toggleBooking(b.id)}
                                     className="rounded border-input text-primary focus:ring-primary cursor-pointer"
                                   />
-                                  <span 
-                                    className="text-[9px] uppercase font-bold text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300 px-1 py-0.5 rounded-sm whitespace-nowrap"
-                                    title="Original margin paid. Includes incremental price adjustments (upgrade/downgrade) or refund surplus."
-                                  >
-                                    Adj ({b.profit >= 0 ? `+£${b.profit}` : `-£${Math.abs(b.profit)}`})
-                                  </span>
+                                  {b.hasPostPayoutRefundLoss && b.pendingRefundProfitDeduction > 0 ? (
+                                    <span 
+                                      className="text-[9px] uppercase font-bold text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300 px-1.5 py-0.5 rounded-sm whitespace-nowrap"
+                                      title="Original margin was already paid before client refund. Deducts net refund loss from the agent's Total Generated Profit in this cycle."
+                                    >
+                                      Refund (-£{Math.abs(b.profit).toFixed(2)})
+                                    </span>
+                                  ) : (
+                                    <span 
+                                      className="text-[9px] uppercase font-bold text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300 px-1 py-0.5 rounded-sm whitespace-nowrap"
+                                      title="Original margin paid. Includes incremental price adjustments (upgrade/downgrade) or refund surplus."
+                                    >
+                                      Adj ({b.profit >= 0 ? `+£${b.profit}` : `-£${Math.abs(b.profit)}`})
+                                    </span>
+                                  )}
                                 </div>
                               ) : b.marginStatus === 'PAID' ? (
-                                <span className="text-[10px] uppercase font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400 px-1.5 py-0.5 rounded-sm whitespace-nowrap">
-                                  Margin Paid
-                                </span>
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span className="text-[10px] uppercase font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400 px-1.5 py-0.5 rounded-sm whitespace-nowrap">
+                                    Margin Paid
+                                  </span>
+                                  {b.hasPostPayoutRefundLoss && b.isRefundLossSettled && (
+                                    <span className="text-[9px] uppercase font-bold text-rose-600 bg-rose-100 dark:bg-rose-900/30 dark:text-rose-300 px-1 py-0.5 rounded-sm whitespace-nowrap">
+                                      Refund Settled
+                                    </span>
+                                  )}
+                                </div>
                               ) : (
                                 <input 
                                   type="checkbox" 
@@ -330,7 +346,19 @@ export default function RecalculateMarginModal({ startDate, endDate, agentId, da
                             <td className="px-4 py-3">{b.leadPassenger}</td>
                             <td className="px-4 py-3">{formatDate(b.date)}</td>
                             <td className="px-4 py-3 text-right font-medium">
-                              {b.hasRefundSurplus || b.isIncrementalAdjustment ? (
+                              {b.hasPostPayoutRefundLoss && b.profit < 0 ? (
+                                <div className="flex flex-col items-end gap-0.5">
+                                  <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 tracking-wide">
+                                    Refund Profit Deduction
+                                  </span>
+                                  <span className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                                    -{formatCurrency(Math.abs(b.profit))}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                                    Post-Payout Refund (Paid: {formatCurrency(b.originalPaidMargin || 0)})
+                                  </span>
+                                </div>
+                              ) : b.hasRefundSurplus || b.isIncrementalAdjustment ? (
                                 <div className="flex flex-col items-end gap-0.5">
                                   <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 tracking-wide">
                                     Additional Profit
@@ -343,7 +371,7 @@ export default function RecalculateMarginModal({ startDate, endDate, agentId, da
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                <span className={`font-medium ${b.profit < 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                                   {formatCurrency(b.profit)}
                                 </span>
                               )}

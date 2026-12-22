@@ -1,6 +1,82 @@
 import { prisma } from '../config';
 import createError from 'http-errors';
 
+/**
+ * Analyzes whether a booking whose original Agent Margin was already PAID
+ * subsequently incurred a net client refund loss (clientRefund > vendorRefund)
+ * that should be deducted from the agent's Total Generated Profit in the next cycle.
+ */
+function analyzePostPayoutRefundLoss(
+  b: any,
+  isMarginPaid: boolean,
+  clientRefund: number,
+  vendorRefund: number,
+  currentPeriodStr?: string
+) {
+  const netRefundLoss = Math.max(0, Math.round((clientRefund - vendorRefund) * 100) / 100);
+  const txs: any[] = b.transactions || [];
+
+  const originalPaidMargin = Math.round(
+    Math.abs(
+      txs
+        .filter((tx: any) => {
+          const method = (tx.paymentMethod || '').toUpperCase();
+          const notes = (tx.notes || '').toLowerCase();
+          return (
+            (method === 'AGENT PAYOUT' || method === 'AGENT_PAYOUT') &&
+            !notes.includes('additional agent margin') &&
+            !notes.includes('additional margin') &&
+            !notes.includes('refund surplus')
+          );
+        })
+        .reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0)
+    ) * 100
+  ) / 100;
+
+  const refundTxs = txs.filter((tx: any) => {
+    const method = (tx.paymentMethod || '').toUpperCase();
+    return (
+      (tx.amount || 0) < 0 &&
+      method !== 'AGENT PAYOUT' &&
+      method !== 'AGENT_PAYOUT' &&
+      method !== 'REFUND PROFIT ADJUSTMENT'
+    );
+  });
+  const latestRefundTime = refundTxs.reduce((max: number, tx: any) => {
+    const t = new Date(tx.paidOn || tx.createdAt || 0).getTime();
+    return t > max ? t : max;
+  }, 0);
+
+  const settlementTxs = txs.filter((tx: any) => {
+    const method = (tx.paymentMethod || '').toUpperCase();
+    const notes = tx.notes || '';
+    if (method !== 'REFUND PROFIT ADJUSTMENT') return false;
+    // When viewing an already-paid margin that settled this refund loss, do not treat its own settlement as "prior"
+    if (currentPeriodStr && notes.includes(currentPeriodStr)) return false;
+    return true;
+  });
+  const latestSettlementTime = settlementTxs.reduce((max: number, tx: any) => {
+    const t = new Date(tx.paidOn || tx.createdAt || 0).getTime();
+    return t > max ? t : max;
+  }, 0);
+
+  const isRefundLossSettled =
+    settlementTxs.length > 0 &&
+    (latestRefundTime === 0 || latestSettlementTime >= latestRefundTime);
+
+  const hasPostPayoutRefundLoss = isMarginPaid && netRefundLoss > 0;
+  const pendingRefundProfitDeduction =
+    hasPostPayoutRefundLoss && !isRefundLossSettled ? netRefundLoss : 0;
+
+  return {
+    netRefundLoss,
+    originalPaidMargin,
+    hasPostPayoutRefundLoss,
+    isRefundLossSettled,
+    pendingRefundProfitDeduction,
+  };
+}
+
 export const agentMarginService = {
   async getEligibleBookings(startDate: string, endDate: string, agentId?: string, dateType?: string) {
     const start = new Date(startDate);
@@ -12,22 +88,26 @@ export const agentMarginService = {
       status: { not: 'CANCELLED' }
     };
 
+    const refundTxDateFilter = {
+      transactions: {
+        some: {
+          amount: { lt: 0 },
+          paymentMethod: { notIn: ['AGENT PAYOUT', 'AGENT_PAYOUT', 'REFUND PROFIT ADJUSTMENT'] },
+          paidOn: { gte: start, lte: end },
+        },
+      },
+    };
+
     if (dateType === 'fullyPaid') {
-      where.paymentStatus = 'PAID';
       where.OR = [
         {
-          fullyPaidAt: {
-            gte: start,
-            lte: end
-          }
+          paymentStatus: 'PAID',
+          OR: [
+            { fullyPaidAt: { gte: start, lte: end } },
+            { fullyPaidAt: null, createdAt: { gte: start, lte: end } },
+          ],
         },
-        {
-          fullyPaidAt: null,
-          createdAt: {
-            gte: start,
-            lte: end
-          }
-        }
+        refundTxDateFilter,
       ];
     } else {
       where.OR = [
@@ -43,7 +123,8 @@ export const agentMarginService = {
             gte: start,
             lte: end
           }
-        }
+        },
+        refundTxDateFilter,
       ];
     }
 
@@ -68,7 +149,7 @@ export const agentMarginService = {
         transportPriceAdjustments: true,
         visaPriceAdjustments: true,
         additionalServicePriceAdjustments: true,
-        transactions: { select: { paymentMethod: true, amount: true, notes: true } },
+        transactions: { select: { paymentMethod: true, amount: true, notes: true, paidOn: true } },
       },
       orderBy: { bookingDate: 'asc' }
     });
@@ -135,13 +216,23 @@ export const agentMarginService = {
       );
       const isAdditionalMarginPaid = additionalMargin > 0 && additionalPayoutAmount >= additionalMargin - 0.01;
 
+      const {
+        netRefundLoss,
+        originalPaidMargin,
+        hasPostPayoutRefundLoss,
+        isRefundLossSettled,
+        pendingRefundProfitDeduction,
+      } = analyzePostPayoutRefundLoss(b, Boolean(isMarginPaid), clientRefund, vendorRefund);
+
       const netIncrementalProfit = isMarginPaid
-        ? (netRefundSurplus + additionalProfit - reducedProfit)
+        ? (netRefundSurplus + additionalProfit - reducedProfit - pendingRefundProfitDeduction)
         : (additionalProfit - reducedProfit);
-      const hasIncrementalAdjustment = (allAdjs.length > 0 || (isMarginPaid && netRefundSurplus > 0)) && (Math.abs(netIncrementalProfit) > 0.001 || additionalMargin > 0);
+      const hasIncrementalAdjustment =
+        (allAdjs.length > 0 || (isMarginPaid && (netRefundSurplus > 0 || pendingRefundProfitDeduction > 0))) &&
+        (Math.abs(netIncrementalProfit) > 0.001 || additionalMargin > 0 || pendingRefundProfitDeduction > 0);
 
       // If original margin was already paid, the profit reflected for new margin calculation
-      // is ONLY the incremental profit generated by the upgrade/downgrade or refund surplus, without duplicating original profit!
+      // is ONLY the incremental profit (upgrade/downgrade, refund surplus, or post-payout refund loss deduction)!
       const effectiveProfit = isMarginPaid
         ? netIncrementalProfit
         : (rawProfit + netIncrementalProfit);
@@ -172,6 +263,11 @@ export const agentMarginService = {
         isIncrementalAdjustment: isMarginPaid && hasIncrementalAdjustment,
         hasRefundSurplus: isMarginPaid && netRefundSurplus > 0,
         netRefundSurplus: Math.round(netRefundSurplus * 100) / 100,
+        hasPostPayoutRefundLoss,
+        postPayoutRefundLoss: netRefundLoss,
+        pendingRefundProfitDeduction,
+        isRefundLossSettled,
+        originalPaidMargin,
         additionalMarginPaid: isAdditionalMarginPaid,
         additionalPayoutAmount: Math.round(additionalPayoutAmount * 100) / 100,
       };
@@ -230,16 +326,32 @@ export const agentMarginService = {
       }
       bookingWhere.id = { in: includedBookingIds };
     } else {
+      const refundTxDateFilter = {
+        transactions: {
+          some: {
+            amount: { lt: 0 },
+            paymentMethod: { notIn: ['AGENT PAYOUT', 'AGENT_PAYOUT', 'REFUND PROFIT ADJUSTMENT'] },
+            paidOn: { gte: start, lte: end },
+          },
+        },
+      };
+
       if (dateType === 'fullyPaid') {
-        bookingWhere.paymentStatus = 'PAID';
         bookingWhere.OR = [
-          { fullyPaidAt: { gte: start, lte: end } },
-          { fullyPaidAt: null, createdAt: { gte: start, lte: end } }
+          {
+            paymentStatus: 'PAID',
+            OR: [
+              { fullyPaidAt: { gte: start, lte: end } },
+              { fullyPaidAt: null, createdAt: { gte: start, lte: end } },
+            ],
+          },
+          refundTxDateFilter,
         ];
       } else {
         bookingWhere.OR = [
           { bookingDate: { gte: start, lte: end } },
-          { bookingDate: null, createdAt: { gte: start, lte: end } }
+          { bookingDate: null, createdAt: { gte: start, lte: end } },
+          refundTxDateFilter,
         ];
       }
     }
@@ -257,7 +369,7 @@ export const agentMarginService = {
         transportPriceAdjustments: true,
         visaPriceAdjustments: true,
         additionalServicePriceAdjustments: true,
-        transactions: { select: { paymentMethod: true } },
+        transactions: { select: { paymentMethod: true, amount: true, notes: true, paidOn: true } },
       }
     });
 
@@ -288,8 +400,14 @@ export const agentMarginService = {
       const reducedProfit = allAdjs.reduce((sum: number, a: any) => sum + (a.reducedProfit || 0), 0);
 
       const netRefundSurplus = Math.max(0, vendorRefund - clientRefund);
+      const { pendingRefundProfitDeduction } = analyzePostPayoutRefundLoss(
+        b,
+        Boolean(isMarginPaid),
+        clientRefund,
+        vendorRefund
+      );
       const netIncrementalProfit = isMarginPaid
-        ? (netRefundSurplus + additionalProfit - reducedProfit)
+        ? (netRefundSurplus + additionalProfit - reducedProfit - pendingRefundProfitDeduction)
         : (additionalProfit - reducedProfit);
 
       const effectiveProfit = isMarginPaid
@@ -587,7 +705,8 @@ export const agentMarginService = {
             accommodations: { select: { refundAmount: true } },
             flightServices: { select: { refundAmount: true } },
             transportServices: { select: { refundAmount: true } },
-            visaServices: { select: { refundAmount: true } }
+            visaServices: { select: { refundAmount: true } },
+            transactions: { select: { paymentMethod: true, amount: true, notes: true, paidOn: true } }
           }
         }
       }
@@ -605,19 +724,42 @@ export const agentMarginService = {
       ? Number(customAmount)
       : margin.marginAmount;
 
-    const transactionsData = margin.bookings.map(b => {
-      const vendorCost = b.bookingVendorPayments.reduce((sum, vp) => sum + vp.originalCost, 0);
+    const periodStr = `${margin.startDate.toISOString().split('T')[0]} to ${margin.endDate.toISOString().split('T')[0]}`;
+
+    const transactionsData = margin.bookings.map((b: any) => {
+      const vendorCost = b.bookingVendorPayments.reduce((sum: number, vp: any) => sum + vp.originalCost, 0);
       const vendorRefund = (b.accommodations?.reduce((sum: number, acc: any) => sum + (acc.refundAmount || 0), 0) || 0) +
                            (b.flightServices?.reduce((sum: number, fs: any) => sum + (fs.refundAmount || 0), 0) || 0) +
                            (b.transportServices?.reduce((sum: number, ts: any) => sum + (ts.refundAmount || 0), 0) || 0) +
                            (b.visaServices?.reduce((sum: number, vs: any) => sum + (vs.refundAmount || 0), 0) || 0);
-      const profit = b.totalPrice - vendorCost + vendorRefund - (b.refundAmount || 0) - (b.cardPaymentCharges || 0);
+      const clientRefund = b.refundAmount || 0;
+      const hasPriorPayout = (b.transactions || []).some((tx: any) => {
+        const m = (tx.paymentMethod || '').toUpperCase();
+        return m === 'AGENT PAYOUT' || m === 'AGENT_PAYOUT';
+      });
+      const { pendingRefundProfitDeduction } = analyzePostPayoutRefundLoss(
+        b,
+        hasPriorPayout,
+        clientRefund,
+        vendorRefund
+      );
+
+      // If this booking was included in this cycle to settle a post-payout client refund loss,
+      // log a permanent £0 audit trail entry so it is remembered and never deducted again.
+      if (hasPriorPayout && pendingRefundProfitDeduction > 0) {
+        return {
+          bookingId: b.id,
+          amount: 0,
+          paymentMethod: 'REFUND PROFIT ADJUSTMENT',
+          notes: `Post-Payout Refund Profit Deduction (-£${pendingRefundProfitDeduction.toFixed(2)}) settled in Agent Margin Payout for ${periodStr}`
+        };
+      }
+
+      const profit = b.totalPrice - vendorCost + vendorRefund - clientRefund - (b.cardPaymentCharges || 0);
       const bookingMargin = (margin.totalProfit > 0 && finalMarginAmount > 0)
         ? (profit / margin.totalProfit) * finalMarginAmount
         : profit * (margin.marginPercentage / 100);
 
-      const periodStr = `${margin.startDate.toISOString().split('T')[0]} to ${margin.endDate.toISOString().split('T')[0]}`;
-      
       return {
         bookingId: b.id,
         amount: -bookingMargin,
@@ -626,7 +768,6 @@ export const agentMarginService = {
       };
     });
 
-    const periodStr = `${margin.startDate.toISOString().split('T')[0]} to ${margin.endDate.toISOString().split('T')[0]}`;
     const bookingRefs = margin.bookings.map(b => b.bookingReference).join(', ');
     const ledgerNotes = `Agent Margin Payout for ${periodStr}${bookingRefs ? ` | Bookings: ${bookingRefs}` : ''}`;
 
@@ -746,7 +887,7 @@ export const agentMarginService = {
         transportPriceAdjustments: true,
         visaPriceAdjustments: true,
         additionalServicePriceAdjustments: true,
-        transactions: { select: { paymentMethod: true, amount: true, notes: true } },
+        transactions: { select: { paymentMethod: true, amount: true, notes: true, paidOn: true } },
       }
     });
 
@@ -820,10 +961,20 @@ export const agentMarginService = {
       );
       const isAdditionalMarginPaid = additionalMargin > 0 && additionalPayoutAmount >= additionalMargin - 0.01;
 
+      const {
+        netRefundLoss,
+        originalPaidMargin,
+        hasPostPayoutRefundLoss,
+        isRefundLossSettled,
+        pendingRefundProfitDeduction,
+      } = analyzePostPayoutRefundLoss(b, isMarginPaid, clientRefund, vendorRefund, currentPeriodStr);
+
       const netIncrementalProfit = isMarginPaid
-        ? (netRefundSurplus + additionalProfit - reducedProfit)
+        ? (netRefundSurplus + additionalProfit - reducedProfit - pendingRefundProfitDeduction)
         : (additionalProfit - reducedProfit);
-      const hasIncrementalAdjustment = (allAdjs.length > 0 || (isMarginPaid && netRefundSurplus > 0)) && (Math.abs(netIncrementalProfit) > 0.001 || additionalMargin > 0);
+      const hasIncrementalAdjustment =
+        (allAdjs.length > 0 || (isMarginPaid && (netRefundSurplus > 0 || pendingRefundProfitDeduction > 0))) &&
+        (Math.abs(netIncrementalProfit) > 0.001 || additionalMargin > 0 || pendingRefundProfitDeduction > 0);
 
       const effectiveProfit = isMarginPaid
         ? netIncrementalProfit
@@ -848,6 +999,11 @@ export const agentMarginService = {
         additionalMargin: Math.round(additionalMargin * 100) / 100,
         reducedMargin: Math.round(reducedMargin * 100) / 100,
         profit: Math.round(effectiveProfit * 100) / 100,
+        hasPostPayoutRefundLoss,
+        postPayoutRefundLoss: netRefundLoss,
+        pendingRefundProfitDeduction,
+        isRefundLossSettled,
+        originalPaidMargin,
         agentMarginVoided: b.agentMarginVoided,
         hasAdjustments: allAdjs.length > 0 || netRefundSurplus > 0,
         hasRefundSurplus: isMarginPaid && netRefundSurplus > 0,
@@ -975,7 +1131,7 @@ export const agentMarginService = {
             transportPriceAdjustments: true,
             visaPriceAdjustments: true,
             additionalServicePriceAdjustments: true,
-            transactions: { select: { paymentMethod: true, notes: true } },
+            transactions: { select: { paymentMethod: true, amount: true, notes: true, paidOn: true } },
           }
         }
       }
@@ -1022,8 +1178,16 @@ export const agentMarginService = {
       }) || (b.agentMarginId && b.agentMarginId !== marginId);
       const isMarginPaid = hasPriorAgentPayout;
 
+      const { pendingRefundProfitDeduction } = analyzePostPayoutRefundLoss(
+        b,
+        Boolean(isMarginPaid),
+        clientRefund,
+        vendorRefund,
+        currentPeriodStr
+      );
+
       const netIncrementalProfit = isMarginPaid
-        ? (netRefundSurplus + addlProfit - redProfit)
+        ? (netRefundSurplus + addlProfit - redProfit - pendingRefundProfitDeduction)
         : (addlProfit - redProfit);
 
       const effectiveProfit = isMarginPaid

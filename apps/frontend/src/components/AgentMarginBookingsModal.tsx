@@ -303,8 +303,20 @@ export default function AgentMarginBookingsModal({ margin, onClose }: Props) {
                             <td className="px-4 py-3 text-right text-amber-500 font-medium">
                               {b.cardPaymentCharges > 0 ? `-${formatCurrency(b.cardPaymentCharges)}` : '—'}
                             </td>
-                            <td className={`px-4 py-3 text-right font-medium ${b.agentMarginVoided ? 'text-muted-foreground line-through' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                              {b.hasRefundSurplus || b.isIncrementalAdjustment ? (
+                            <td className={`px-4 py-3 text-right font-medium ${b.agentMarginVoided ? 'text-muted-foreground line-through' : b.profit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                              {b.hasPostPayoutRefundLoss && b.profit < 0 ? (
+                                <div className="flex flex-col items-end gap-0.5">
+                                  <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 tracking-wide">
+                                    Refund Profit Deduction
+                                  </span>
+                                  <span className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                                    -{formatCurrency(Math.abs(b.profit))}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                                    Post-Payout Refund (Paid: {formatCurrency(b.originalPaidMargin || 0)})
+                                  </span>
+                                </div>
+                              ) : b.hasRefundSurplus || b.isIncrementalAdjustment ? (
                                 <div className="flex flex-col items-end gap-0.5">
                                   <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 tracking-wide">
                                     Additional Profit

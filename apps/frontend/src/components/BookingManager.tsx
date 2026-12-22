@@ -1714,6 +1714,16 @@ export default function BookingManager({
     return null;
   })();
 
+  const postPayoutRefundLoss = hasAgentPayout
+    ? Math.max(0, Math.round((clientRefund - totalVendorRefund) * 100) / 100)
+    : 0;
+  const isPostPayoutRefundSettled = (booking.transactions || []).some(
+    (tx: any) => (tx.paymentMethod || "").toUpperCase() === "REFUND PROFIT ADJUSTMENT",
+  );
+  const postPayoutRefundSettledTx = (booking.transactions || []).find(
+    (tx: any) => (tx.paymentMethod || "").toUpperCase() === "REFUND PROFIT ADJUSTMENT",
+  );
+
   const originalProfit = booking.agentMarginVoided
     ? rawProfit - totalAdditionalProfit + totalReducedProfit
     : hasAgentPayout
@@ -2520,7 +2530,7 @@ export default function BookingManager({
                           <div className="flex flex-col gap-0.5">
                             <div className="flex items-baseline gap-1">
                               <span className="text-[15px] font-bold text-blue-600 dark:text-blue-400">
-                                {formatCurrency(agentMargin)}
+                                {formatCurrency(hasAgentPayout && actualOriginalPayout > 0 ? actualOriginalPayout : agentMargin)}
                               </span>
                               {booking.agentId && booking.agent && (
                                 <span className="text-[12px] font-semibold text-blue-500/70">
@@ -2530,8 +2540,18 @@ export default function BookingManager({
                             </div>
                             {hasAgentPayout && (
                               <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mt-0.5">
-                                Paid
+                                Paid{originalMarginPaidDate ? ` (${originalMarginPaidDate})` : ""}
                               </span>
+                            )}
+                            {postPayoutRefundLoss > 0 && (
+                              <div className="flex flex-col gap-0.5 mt-1 pt-1 border-t border-rose-500/20">
+                                <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 leading-tight">
+                                  Refund Loss: -{formatCurrency(postPayoutRefundLoss)} from Agent Profit
+                                </span>
+                                <span className={`text-[9.5px] font-bold uppercase tracking-wide ${isPostPayoutRefundSettled ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                                  {isPostPayoutRefundSettled ? "Settled in Agent Margin" : "Pending Next Margin Cycle"}
+                                </span>
+                              </div>
                             )}
                             {booking.agentMarginVoided && (
                               <span className="text-[10px] font-extrabold text-red-600 dark:text-red-400 uppercase tracking-wide mt-0.5">
@@ -2719,6 +2739,37 @@ export default function BookingManager({
                       </div>
                     );
                   })()}
+
+                {canViewMarginProfit && postPayoutRefundLoss > 0 && (
+                  <div className={`flex items-start gap-2 px-3 py-2.5 rounded-lg text-[11px] shadow-sm border ${
+                    isPostPayoutRefundSettled
+                      ? "bg-emerald-500/5 border-emerald-500/20 text-emerald-800 dark:text-emerald-300"
+                      : "bg-rose-500/5 border-rose-500/20 text-rose-800 dark:text-rose-300"
+                  }`}>
+                    <AlertCircle
+                      size={14}
+                      className={`shrink-0 mt-0.5 ${isPostPayoutRefundSettled ? "text-emerald-500" : "text-rose-500"}`}
+                    />
+                    <span>
+                      <strong>Post-Payout Refund Adjustment:</strong>{" "}
+                      Client was refunded <strong>{formatCurrency(clientRefund)}</strong>
+                      {totalVendorRefund > 0 ? ` (vendor refund: ${formatCurrency(totalVendorRefund)})` : ""} after{" "}
+                      <strong>{formatCurrency(actualOriginalPayout)}</strong> agent margin was already paid
+                      {originalMarginPaidDate ? ` on ${originalMarginPaidDate}` : ""}.{" "}
+                      {isPostPayoutRefundSettled ? (
+                        <>
+                          <strong>-{formatCurrency(postPayoutRefundLoss)}</strong> was deducted from the agent's Total Generated Profit
+                          {postPayoutRefundSettledTx?.notes ? ` (${postPayoutRefundSettledTx.notes})` : ""}.
+                        </>
+                      ) : (
+                        <>
+                          <strong>-{formatCurrency(postPayoutRefundLoss)}</strong> will automatically be deducted from this agent's{" "}
+                          <strong>Total Generated Profit</strong> in the next Agent Margin cycle.
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
 
                 {/* ── Installment Plan Section ── */}
                 <div className="mt-3 pt-3 border-t border-border space-y-3">
