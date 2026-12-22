@@ -46,6 +46,7 @@ export function computeLeaveCycle(joiningDateInput: Date | null | undefined, fal
 
 /**
  * Checks whether a given UTC date is a working day for the employee based on their timetable.
+ * Weekend holidays (configured Saturday off, Sunday off, or both) are NEVER working days.
  */
 export function isAgentWorkingDay(agent: any, date: Date): boolean {
   const dow = date.getUTCDay(); // 0 = Sun, 6 = Sat
@@ -63,6 +64,45 @@ export function isAgentWorkingDay(agent: any, date: Date): boolean {
     }
   }
   return true;
+}
+
+/**
+ * Returns true if the employee uses a rotating/flexible weekend schedule
+ * (5 full weekdays + 1 half-day on Sat or Sun + 1 full weekend day off on the other)
+ * without a single fixed Saturday or Sunday marked off in their timetable.
+ */
+export function hasFlexibleWeekendOff(agent: any): boolean {
+  return !agent?.isWeekendOff && !agent?.isSaturdayOff && !agent?.isSundayOff;
+}
+
+/**
+ * Returns the deductible working dates within [startDate, endDate] for Casual/Sick Leave.
+ * - Always excludes configured weekend off-days (isSaturdayOff, isSundayOff, isWeekendOff).
+ * - For flexible-weekend employees (5 full days + 1 half-day Sat/Sun + 1 full weekend off-day),
+ *   if a leave range spans BOTH Saturday and Sunday of the same weekend, 1 weekend day (Sunday)
+ *   is automatically excluded as their 1 full weekend holiday so it is NEVER deducted from CL/SL.
+ */
+export function getDeductibleLeaveDates(agent: any, startDate: Date, endDate: Date): Date[] {
+  const allDates = getDateRange(startDate, endDate);
+  let workingDates = allDates.filter((d) => isAgentWorkingDay(agent, d));
+
+  if (hasFlexibleWeekendOff(agent)) {
+    const satTimestamps = new Set(
+      workingDates.filter((d) => d.getUTCDay() === 6).map((d) => d.getTime())
+    );
+    // If both Saturday and its following Sunday are in the range, exclude Sunday as the 1 full weekend day off
+    workingDates = workingDates.filter((d) => {
+      if (d.getUTCDay() === 0) {
+        const prevSat = d.getTime() - 24 * 60 * 60 * 1000;
+        if (satTimestamps.has(prevSat)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  return workingDates;
 }
 
 /**
@@ -287,9 +327,13 @@ export class LeavesService {
       throw new BadRequestException('Please provide a reason for your leave request.');
     }
 
-    const allDates = getDateRange(startDate, endDate);
-    const workingDates = allDates.filter((d) => isAgentWorkingDay(agent, d));
-    const totalDays = workingDates.length > 0 ? workingDates.length : allDates.length;
+    const workingDates = getDeductibleLeaveDates(agent, startDate, endDate);
+    if (workingDates.length === 0) {
+      throw new BadRequestException(
+        'Selected date(s) fall on your scheduled weekend holiday / off-day and are not deducted from Casual or Sick Leave.'
+      );
+    }
+    const totalDays = workingDates.length;
 
     if (totalDays > 30) {
       throw new BadRequestException('A single leave application cannot exceed 30 days.');
@@ -372,9 +416,12 @@ export class LeavesService {
       throw new BadRequestException(`Leave request is already ${req.status.toLowerCase()}.`);
     }
 
-    const allDates = getDateRange(req.startDate, req.endDate);
-    const workingDates = allDates.filter((d) => isAgentWorkingDay(req.agent, d));
-    const targetDates = workingDates.length > 0 ? workingDates : allDates;
+    const targetDates = getDeductibleLeaveDates(req.agent, req.startDate, req.endDate);
+    if (targetDates.length === 0) {
+      throw new BadRequestException(
+        'No deductible working days found in this leave request (all dates are scheduled weekend holidays/off-days).'
+      );
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       const approved = await tx.leaveRequest.update({
@@ -495,6 +542,7 @@ export class LeavesService {
 
   /**
    * Automatically deducts 1 Casual Leave when an employee fails to mark attendance on a working day.
+   * NEVER deducts on scheduled weekend holidays / off-days, or on the paired off-day of a flexible Sat/Sun weekend.
    * Idempotent: will never double-deduct for the same employee + date, and skips if an approved leave exists.
    */
   async recordAbsenceCasualDeduction(agentId: string, dateInput: Date, attendanceId?: string, reasonNote?: string) {
@@ -502,7 +550,33 @@ export class LeavesService {
     const agent = await prisma.agent.findUnique({ where: { id: agentId } });
     if (!agent) return null;
 
-    // Skip if employee has an approved leave covering this date
+    // 1. NEVER deduct Casual Leave on a configured weekend holiday / off-day
+    if (!isAgentWorkingDay(agent, date)) {
+      return null;
+    }
+
+    // 2. For rotating/flexible Sat/Sun schedule (1 half-day + 1 full weekend day off):
+    // If employee worked (PRESENT) or had ON_LEAVE on the paired weekend day (Sat <-> Sun),
+    // treat this day as their scheduled 1 full weekend holiday and DO NOT deduct!
+    const dow = date.getUTCDay();
+    if (hasFlexibleWeekendOff(agent) && (dow === 6 || dow === 0)) {
+      const pairedDate = new Date(
+        date.getTime() + (dow === 6 ? 1 : -1) * 24 * 60 * 60 * 1000
+      );
+      const pairedAttendance = await prisma.attendance.findUnique({
+        where: {
+          agentId_date: {
+            agentId,
+            date: pairedDate,
+          },
+        },
+      });
+      if (pairedAttendance && (pairedAttendance.status === 'PRESENT' || pairedAttendance.status === 'ON_LEAVE')) {
+        return null;
+      }
+    }
+
+    // 3. Skip if employee has an approved leave covering this date
     const approvedLeave = await prisma.leaveRequest.findFirst({
       where: {
         agentId,

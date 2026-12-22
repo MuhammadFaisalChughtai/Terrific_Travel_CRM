@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import { prisma, logger } from '../config';
-import { leavesService, isAgentWorkingDay } from '../services/leaves.service';
+import { leavesService, isAgentWorkingDay, hasFlexibleWeekendOff } from '../services/leaves.service';
 
 export const startAttendanceCron = () => {
   // Run at 23:59 every day
@@ -9,15 +9,37 @@ export const startAttendanceCron = () => {
     try {
       const today = new Date();
       today.setUTCHours(0, 0, 0, 0);
+      const dow = today.getUTCDay(); // 0 = Sun, 6 = Sat
 
       const agents = await prisma.agent.findMany({
         where: { jobStatus: 'Active' }
       });
 
       for (const agent of agents) {
-        // Skip scheduled off-days (weekends/off-days configured on employee timetable)
+        // 1. Skip scheduled weekend holidays / off-days (Saturday off, Sunday off, or both)
         if (!isAgentWorkingDay(agent, today)) {
           continue;
+        }
+
+        // 2. Flexible weekend schedule (5 full weekdays + 1 half-day Sat/Sun + 1 full weekend day off):
+        //    - On Saturday: do NOT auto-mark ABSENT or deduct CL because Saturday may be their full weekend day off (working Sunday half-day).
+        //    - On Sunday: if they checked in (PRESENT) or were ON_LEAVE on Saturday, Sunday is their full weekend day off -> skip!
+        if (hasFlexibleWeekendOff(agent) && dow === 6) {
+          continue;
+        }
+        if (hasFlexibleWeekendOff(agent) && dow === 0) {
+          const saturday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+          const satRecord = await prisma.attendance.findUnique({
+            where: {
+              agentId_date: {
+                agentId: agent.id,
+                date: saturday,
+              },
+            },
+          });
+          if (satRecord && (satRecord.status === 'PRESENT' || satRecord.status === 'ON_LEAVE')) {
+            continue;
+          }
         }
 
         // Check if employee has an approved leave covering today
