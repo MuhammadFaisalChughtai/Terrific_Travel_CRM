@@ -4,15 +4,13 @@ import { useThemeStore } from "../store/theme.store";
 interface Snowflake {
   x: number;
   y: number;
-  radius: number;
+  size: number;
   speedY: number;
   speedX: number;
   driftPhase: number;
   driftSpeed: number;
   opacity: number;
-  rotation: number;
-  rotationSpeed: number;
-  variant: 0 | 1 | 2;
+  spriteIdx: number;
 }
 
 /**
@@ -23,6 +21,87 @@ function isSnowSeason(now: Date = new Date()): boolean {
   const month = now.getMonth(); // 0 = Jan, 11 = Dec
   const day = now.getDate(); // 1..31
   return month === 11 || (month === 0 && day < 5);
+}
+
+/**
+ * Pre-renders a crisp 6-arm crystal snowflake once onto a tiny offscreen canvas
+ * so each animation frame only does a cheap drawImage() call.
+ */
+function createSnowflakeSprite(variant: number, isDark: boolean): HTMLCanvasElement {
+  const spriteSize = 28;
+  const offscreen = document.createElement("canvas");
+  offscreen.width = spriteSize;
+  offscreen.height = spriteSize;
+  const sctx = offscreen.getContext("2d");
+  if (!sctx) return offscreen;
+
+  const cx = spriteSize / 2;
+  const cy = spriteSize / 2;
+  const r = 10.5;
+
+  sctx.translate(cx, cy);
+  sctx.strokeStyle = isDark ? "#ffffff" : "#6ea8e0";
+  sctx.lineWidth = 1.4;
+  sctx.lineCap = "round";
+
+  const b1Pos = r * 0.52;
+  const b1Len = r * 0.34;
+  const b2Pos = r * 0.78;
+  const b2Len = r * 0.22;
+
+  sctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rot = (x: number, y: number): [number, number] => [
+      x * cos - y * sin,
+      x * sin + y * cos,
+    ];
+
+    // Main arm
+    const [ex, ey] = rot(0, -r);
+    sctx.moveTo(0, 0);
+    sctx.lineTo(ex, ey);
+
+    // Primary V-branches
+    const [p1x, p1y] = rot(0, -b1Pos);
+    const [l1x, l1y] = rot(-b1Len * 0.72, -(b1Pos + b1Len * 0.72));
+    const [r1x, r1y] = rot(b1Len * 0.72, -(b1Pos + b1Len * 0.72));
+    sctx.moveTo(p1x, p1y);
+    sctx.lineTo(l1x, l1y);
+    sctx.moveTo(p1x, p1y);
+    sctx.lineTo(r1x, r1y);
+
+    // Secondary tip V-branches on variants 1 & 2
+    if (variant !== 0) {
+      const [p2x, p2y] = rot(0, -b2Pos);
+      const [l2x, l2y] = rot(-b2Len * 0.72, -(b2Pos + b2Len * 0.72));
+      const [r2x, r2y] = rot(b2Len * 0.72, -(b2Pos + b2Len * 0.72));
+      sctx.moveTo(p2x, p2y);
+      sctx.lineTo(l2x, l2y);
+      sctx.moveTo(p2x, p2y);
+      sctx.lineTo(r2x, r2y);
+    }
+  }
+  sctx.stroke();
+
+  // Inner hexagon on variant 2
+  if (variant === 2) {
+    const hr = r * 0.28;
+    sctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i;
+      const hx = Math.cos(angle) * hr;
+      const hy = Math.sin(angle) * hr;
+      if (i === 0) sctx.moveTo(hx, hy);
+      else sctx.lineTo(hx, hy);
+    }
+    sctx.closePath();
+    sctx.stroke();
+  }
+
+  return offscreen;
 }
 
 export const SnowfallEffect: React.FC = () => {
@@ -53,116 +132,60 @@ export const SnowfallEffect: React.FC = () => {
 
     const isDark = theme === "dark";
 
+    // Pre-render 3 snowflake sprites once (zero path drawing during animation)
+    const sprites = [
+      createSnowflakeSprite(0, isDark),
+      createSnowflakeSprite(1, isDark),
+      createSnowflakeSprite(2, isDark),
+    ];
+
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Use 1x pixel buffer for minimal GPU/memory overhead
+      canvas.width = width;
+      canvas.height = height;
     };
 
     resize();
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", resize, { passive: true });
 
-    const flakeCount = Math.min(75, Math.max(38, Math.floor(width / 22)));
-    const createFlake = (randomY: boolean): Snowflake => {
-      const radius = 3.5 + Math.random() * 5.5;
-      return {
-        x: Math.random() * width,
-        y: randomY ? Math.random() * height : -16 - Math.random() * 48,
-        radius,
-        speedY: 0.4 + Math.random() * 0.95,
-        speedX: (Math.random() - 0.5) * 0.3,
-        driftPhase: Math.random() * Math.PI * 2,
-        driftSpeed: 0.008 + Math.random() * 0.014,
-        opacity: isDark ? 0.35 + Math.random() * 0.5 : 0.42 + Math.random() * 0.43,
-        rotation: Math.random() * Math.PI * 2,
-        rotationSpeed: (Math.random() - 0.5) * 0.016,
-        variant: (Math.floor(Math.random() * 3) as 0 | 1 | 2),
-      };
-    };
+    const flakeCount = Math.min(34, Math.max(20, Math.floor(width / 48)));
+    const createFlake = (randomY: boolean): Snowflake => ({
+      x: Math.random() * width,
+      y: randomY ? Math.random() * height : -20 - Math.random() * 40,
+      size: 10 + Math.random() * 10,
+      speedY: 0.45 + Math.random() * 0.85,
+      speedX: (Math.random() - 0.5) * 0.28,
+      driftPhase: Math.random() * Math.PI * 2,
+      driftSpeed: 0.012 + Math.random() * 0.016,
+      opacity: isDark ? 0.35 + Math.random() * 0.45 : 0.4 + Math.random() * 0.4,
+      spriteIdx: Math.floor(Math.random() * sprites.length),
+    });
 
     const flakes: Snowflake[] = Array.from({ length: flakeCount }, () =>
       createFlake(true),
     );
 
-    const drawSnowflake = (f: Snowflake) => {
-      ctx.save();
-      ctx.translate(f.x, f.y);
-      ctx.rotate(f.rotation);
-      ctx.strokeStyle = isDark
-        ? `rgba(255, 255, 255, ${f.opacity})`
-        : `rgba(110, 168, 224, ${f.opacity})`;
-      ctx.lineWidth = f.radius > 6.5 ? 1.2 : 0.95;
-      ctx.lineCap = "round";
-
-      const r = f.radius;
-      const b1Pos = r * 0.52;
-      const b1Len = r * 0.34;
-      const b2Pos = r * 0.78;
-      const b2Len = r * 0.22;
-
-      for (let i = 0; i < 6; i++) {
-        ctx.rotate(Math.PI / 3);
-        // Main arm
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, -r);
-
-        // Primary V-branches
-        ctx.moveTo(0, -b1Pos);
-        ctx.lineTo(-b1Len * 0.72, -(b1Pos + b1Len * 0.72));
-        ctx.moveTo(0, -b1Pos);
-        ctx.lineTo(b1Len * 0.72, -(b1Pos + b1Len * 0.72));
-
-        // Secondary tip V-branches on larger / detailed variants
-        if (f.variant !== 0 && r > 5) {
-          ctx.moveTo(0, -b2Pos);
-          ctx.lineTo(-b2Len * 0.72, -(b2Pos + b2Len * 0.72));
-          ctx.moveTo(0, -b2Pos);
-          ctx.lineTo(b2Len * 0.72, -(b2Pos + b2Len * 0.72));
-        }
-
-        ctx.stroke();
-      }
-
-      // Delicate inner hexagon on variant 2 snowflakes
-      if (f.variant === 2 && r > 5.5) {
-        const hr = r * 0.28;
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const angle = (Math.PI / 3) * i;
-          const hx = Math.cos(angle) * hr;
-          const hy = Math.sin(angle) * hr;
-          if (i === 0) ctx.moveTo(hx, hy);
-          else ctx.lineTo(hx, hy);
-        }
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      ctx.restore();
-    };
-
     let animationId = 0;
-    let lastTime = performance.now();
+    let lastDrawTime = performance.now();
+    const FRAME_INTERVAL = 1000 / 30; // Smooth 30fps cap for near-zero CPU usage
 
     const render = (now: number) => {
       animationId = window.requestAnimationFrame(render);
       if (document.hidden) {
-        lastTime = now;
+        lastDrawTime = now;
         return;
       }
 
-      const dt = Math.min((now - lastTime) / 16.667, 2.5);
-      lastTime = now;
+      const elapsed = now - lastDrawTime;
+      if (elapsed < FRAME_INTERVAL) return;
+
+      const dt = Math.min(elapsed / 16.667, 3);
+      lastDrawTime = now - (elapsed % FRAME_INTERVAL);
 
       ctx.clearRect(0, 0, width, height);
 
@@ -170,18 +193,19 @@ export const SnowfallEffect: React.FC = () => {
         const f = flakes[i];
         f.driftPhase += f.driftSpeed * dt;
         f.y += f.speedY * dt;
-        f.x += (f.speedX + Math.sin(f.driftPhase) * 0.45) * dt;
-        f.rotation += f.rotationSpeed * dt;
+        f.x += (f.speedX + Math.sin(f.driftPhase) * 0.4) * dt;
 
-        if (f.y > height + 16) {
+        if (f.y > height + 20) {
           flakes[i] = createFlake(false);
           continue;
         }
-        if (f.x > width + 16) f.x = -14;
-        if (f.x < -16) f.x = width + 14;
+        if (f.x > width + 20) f.x = -16;
+        if (f.x < -20) f.x = width + 16;
 
-        drawSnowflake(f);
+        ctx.globalAlpha = f.opacity;
+        ctx.drawImage(sprites[f.spriteIdx], f.x, f.y, f.size, f.size);
       }
+      ctx.globalAlpha = 1;
     };
 
     animationId = window.requestAnimationFrame(render);
