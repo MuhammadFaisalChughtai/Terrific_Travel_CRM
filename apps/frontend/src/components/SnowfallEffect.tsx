@@ -10,9 +10,9 @@ interface Snowflake {
   driftPhase: number;
   driftSpeed: number;
   opacity: number;
-  isCrystal: boolean;
   rotation: number;
   rotationSpeed: number;
+  variant: 0 | 1 | 2;
 }
 
 /**
@@ -71,21 +71,21 @@ export const SnowfallEffect: React.FC = () => {
     resize();
     window.addEventListener("resize", resize);
 
-    const flakeCount = Math.min(95, Math.max(45, Math.floor(width / 18)));
+    const flakeCount = Math.min(75, Math.max(38, Math.floor(width / 22)));
     const createFlake = (randomY: boolean): Snowflake => {
-      const isCrystal = Math.random() < 0.22;
+      const radius = 3.5 + Math.random() * 5.5;
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 40,
-        radius: isCrystal ? 2.6 + Math.random() * 2.4 : 1.2 + Math.random() * 2.4,
-        speedY: 0.45 + Math.random() * 1.15,
-        speedX: (Math.random() - 0.5) * 0.35,
+        y: randomY ? Math.random() * height : -16 - Math.random() * 48,
+        radius,
+        speedY: 0.4 + Math.random() * 0.95,
+        speedX: (Math.random() - 0.5) * 0.3,
         driftPhase: Math.random() * Math.PI * 2,
-        driftSpeed: 0.008 + Math.random() * 0.015,
-        opacity: isDark ? 0.35 + Math.random() * 0.55 : 0.45 + Math.random() * 0.45,
-        isCrystal,
+        driftSpeed: 0.008 + Math.random() * 0.014,
+        opacity: isDark ? 0.35 + Math.random() * 0.5 : 0.42 + Math.random() * 0.43,
         rotation: Math.random() * Math.PI * 2,
-        rotationSpeed: (Math.random() - 0.5) * 0.015,
+        rotationSpeed: (Math.random() - 0.5) * 0.016,
+        variant: (Math.floor(Math.random() * 3) as 0 | 1 | 2),
       };
     };
 
@@ -93,23 +93,61 @@ export const SnowfallEffect: React.FC = () => {
       createFlake(true),
     );
 
-    const drawCrystal = (f: Snowflake) => {
+    const drawSnowflake = (f: Snowflake) => {
       ctx.save();
       ctx.translate(f.x, f.y);
       ctx.rotate(f.rotation);
       ctx.strokeStyle = isDark
         ? `rgba(255, 255, 255, ${f.opacity})`
-        : `rgba(125, 178, 228, ${f.opacity})`;
-      ctx.lineWidth = 1;
+        : `rgba(110, 168, 224, ${f.opacity})`;
+      ctx.lineWidth = f.radius > 6.5 ? 1.2 : 0.95;
       ctx.lineCap = "round";
+
       const r = f.radius;
+      const b1Pos = r * 0.52;
+      const b1Len = r * 0.34;
+      const b2Pos = r * 0.78;
+      const b2Len = r * 0.22;
+
       for (let i = 0; i < 6; i++) {
         ctx.rotate(Math.PI / 3);
+        // Main arm
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(0, -r);
+
+        // Primary V-branches
+        ctx.moveTo(0, -b1Pos);
+        ctx.lineTo(-b1Len * 0.72, -(b1Pos + b1Len * 0.72));
+        ctx.moveTo(0, -b1Pos);
+        ctx.lineTo(b1Len * 0.72, -(b1Pos + b1Len * 0.72));
+
+        // Secondary tip V-branches on larger / detailed variants
+        if (f.variant !== 0 && r > 5) {
+          ctx.moveTo(0, -b2Pos);
+          ctx.lineTo(-b2Len * 0.72, -(b2Pos + b2Len * 0.72));
+          ctx.moveTo(0, -b2Pos);
+          ctx.lineTo(b2Len * 0.72, -(b2Pos + b2Len * 0.72));
+        }
+
         ctx.stroke();
       }
+
+      // Delicate inner hexagon on variant 2 snowflakes
+      if (f.variant === 2 && r > 5.5) {
+        const hr = r * 0.28;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const angle = (Math.PI / 3) * i;
+          const hx = Math.cos(angle) * hr;
+          const hy = Math.sin(angle) * hr;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
       ctx.restore();
     };
 
@@ -135,30 +173,14 @@ export const SnowfallEffect: React.FC = () => {
         f.x += (f.speedX + Math.sin(f.driftPhase) * 0.45) * dt;
         f.rotation += f.rotationSpeed * dt;
 
-        if (f.y > height + 12) {
+        if (f.y > height + 16) {
           flakes[i] = createFlake(false);
           continue;
         }
-        if (f.x > width + 12) f.x = -10;
-        if (f.x < -12) f.x = width + 10;
+        if (f.x > width + 16) f.x = -14;
+        if (f.x < -16) f.x = width + 14;
 
-        if (f.isCrystal) {
-          drawCrystal(f);
-        } else {
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-          ctx.fillStyle = isDark
-            ? `rgba(255, 255, 255, ${f.opacity})`
-            : `rgba(147, 197, 253, ${f.opacity})`;
-          ctx.fill();
-
-          if (!isDark) {
-            ctx.beginPath();
-            ctx.arc(f.x, f.y, f.radius * 0.55, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, f.opacity + 0.25)})`;
-            ctx.fill();
-          }
-        }
+        drawSnowflake(f);
       }
     };
 
