@@ -186,7 +186,7 @@ function AppRouter() {
           <Route
             path="payments"
             element={
-              <PermissionRoute permission={["payments:read", "payments:approve"]}>
+              <PermissionRoute permission={["payments:read", "payments:approve", "bookings:read", "bookings:read_own"]}>
                 <Payments />
               </PermissionRoute>
             }

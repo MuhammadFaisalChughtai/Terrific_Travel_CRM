@@ -25,6 +25,7 @@ import issuanceRoutes from './issuance.routes';
 import agentMonitorRoutes from './agent-monitor.routes';
 import catalogRoutes from './catalog.routes';
 import leavesRoutes from './leaves.routes';
+import refundRequestsRoutes from './refund-requests.routes';
 
 const router = Router();
 
@@ -54,5 +55,6 @@ router.use('/issuance', issuanceRoutes);
 router.use('/agent-monitor', agentMonitorRoutes);
 router.use('/catalog', catalogRoutes);
 router.use('/leaves', leavesRoutes);
+router.use('/refund-requests', refundRequestsRoutes);
 
 export default router;

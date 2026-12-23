@@ -66,6 +66,8 @@ import TransportReservationModal from "./TransportReservationModal";
 import VisaReservationModal from "./VisaReservationModal";
 import AdditionalServiceModal from "./AdditionalServiceModal";
 import BookingTransactionModal from "./BookingTransactionModal";
+import RefundRequestModal from "./RefundRequestModal";
+import AdminDirectRefundModal from "./AdminDirectRefundModal";
 import { useAuthStore } from "../store/auth.store";
 import { usePermission } from "../hooks/usePermission";
 import { sortFlightsChronologically, compareFlightsChronologically, parseFlightTimeMinutes } from "../utils/flightSorting";
@@ -283,6 +285,8 @@ export default function BookingManager({
   const [isAdditionalModalOpen, setIsAdditionalModalOpen] = useState(false);
   const [editingAdditional, setEditingAdditional] = useState<any | null>(null);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [isRefundRequestModalOpen, setIsRefundRequestModalOpen] = useState(false);
+  const [isDirectRefundModalOpen, setIsDirectRefundModalOpen] = useState(false);
   const [isTicketOrderModalOpen, setIsTicketOrderModalOpen] = useState(false);
   const [ticketOrderPnr, setTicketOrderPnr] = useState<string>("ALL");
   const [ticketOrderPassengerIds, setTicketOrderPassengerIds] = useState<string[]>([]);
@@ -3193,6 +3197,28 @@ export default function BookingManager({
                     className="flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary hover:bg-primary/20 font-bold rounded text-[12px] transition-colors"
                   >
                     <Plus size={12} /> Add
+                  </button>
+                )}
+                {isOwner && !isAdmin && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsRefundRequestModalOpen(true);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 font-bold rounded text-[12px] transition-colors"
+                  >
+                    <RotateCcw size={12} /> Refund Request
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsDirectRefundModalOpen(true);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 font-bold rounded text-[12px] transition-colors"
+                  >
+                    <RotateCcw size={12} /> Direct Refund
                   </button>
                 )}
                 <button className="text-muted-foreground">
@@ -6434,6 +6460,28 @@ export default function BookingManager({
         booking={booking}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+        }}
+      />
+
+      <RefundRequestModal
+        isOpen={isRefundRequestModalOpen}
+        onClose={() => setIsRefundRequestModalOpen(false)}
+        bookingId={booking.id}
+        bookingReference={booking.bookingReference}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+          queryClient.invalidateQueries({ queryKey: ["refund-requests"] });
+        }}
+      />
+
+      <AdminDirectRefundModal
+        isOpen={isDirectRefundModalOpen}
+        onClose={() => setIsDirectRefundModalOpen(false)}
+        bookingId={booking.id}
+        bookingReference={booking.bookingReference}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+          queryClient.invalidateQueries({ queryKey: ["refund-requests"] });
         }}
       />
 

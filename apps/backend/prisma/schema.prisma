@@ -135,6 +135,9 @@ model User {
   adjustedAdditionalServicePrices  AdditionalServicePriceAdjustment[] @relation("AdjustedAdditionalServicePrices")
   paidAdditionalOtherMargins       AdditionalServicePriceAdjustment[] @relation("PaidAdditionalOtherMargins")
   reviewedLeaveRequests            LeaveRequest[]                     @relation("ReviewedLeaveRequests")
+  createdRefundRequests            RefundRequest[]                    @relation("CreatedRefundRequests")
+  approvedRefundRequests           RefundRequest[]                    @relation("ApprovedRefundRequests")
+  rejectedRefundRequests           RefundRequest[]                    @relation("RejectedRefundRequests")
 }
 
 enum LeadStatus {
@@ -373,6 +376,7 @@ model Booking {
   additionalServices  AdditionalService[]
 
   paymentRequests     PaymentRequest[]
+  refundRequests      RefundRequest[]
 
   agentMarginId       String?
   agentMargin         AgentMargin?           @relation(fields: [agentMarginId], references: [id])
@@ -1538,4 +1542,66 @@ model VisaCatalog {
   @@index([isActive])
   @@index([vendorId])
 }
+
+// ==========================================
+// ISOLATED REFUND REQUESTS MODULE
+// ==========================================
+
+enum RefundRequestStatus {
+  pending_approval
+  approved
+  rejected
+}
+
+enum RefundSource {
+  agent_request
+  admin_direct
+}
+
+model RefundRequest {
+  id                   String              @id @default(uuid())
+  bookingId            String
+  booking              Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount               Float
+  currency             String              @default("GBP")
+  paymentMethod        String              @default("Bank Transfer")
+  accountHolderName    String
+  bankName             String
+  sortCode             String?
+  accountNumber        String?
+  iban                 String?
+  swiftCode            String?
+  payoutReference      String?
+  reason               String              @db.Text
+  status               RefundRequestStatus @default(pending_approval)
+  source               RefundSource        @default(agent_request)
+  rejectionReason      String?             @db.Text
+  transactionReference String?
+
+  createdById          String
+  createdBy            User                @relation("CreatedRefundRequests", fields: [createdById], references: [id])
+  createdAt            DateTime            @default(now())
+
+  approvedById         String?
+  approvedBy           User?               @relation("ApprovedRefundRequests", fields: [approvedById], references: [id])
+  approvedAt           DateTime?
+
+  rejectedById         String?
+  rejectedBy           User?               @relation("RejectedRefundRequests", fields: [rejectedById], references: [id])
+  rejectedAt           DateTime?
+
+  // Idempotency markers for ledger posting (keyed by refund_request_id)
+  postedPaymentId      String?             @unique
+  postedTransactionId  String?             @unique
+  postedAt             DateTime?
+
+  updatedAt            DateTime            @updatedAt
+
+  @@index([bookingId])
+  @@index([status])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("refund_requests")
+}
+
 

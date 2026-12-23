@@ -7,10 +7,14 @@ import { CreditCard, CheckCircle2, XCircle, Clock, Search, FileText, Check, X, E
 import { toast } from 'sonner';
 import { useNotificationStore } from '../store/notification.store';
 import { usePermission } from '../hooks/usePermission';
+import RefundRequestsSection from '../components/RefundRequestsSection';
 
 export default function Payments() {
   const { can } = usePermission();
-  const [activeTab, setActiveTab] = useState<'requests' | 'ledger'>('requests');
+  const canViewPaymentRequests = can(['payments:read', 'payments:approve']);
+  const [activeTab, setActiveTab] = useState<'requests' | 'refunds' | 'ledger'>(
+    canViewPaymentRequests ? 'requests' : 'refunds'
+  );
   const queryClient = useQueryClient();
   const addNotification = useNotificationStore((state) => state.addNotification);
 
@@ -25,7 +29,15 @@ export default function Payments() {
       const res = await apiClient.get(`/payments/requests?status=PENDING&limit=${limit}&offset=${offset}`);
       return res.data.data;
     },
-    enabled: activeTab === 'requests',
+    enabled: activeTab === 'requests' && canViewPaymentRequests,
+  });
+
+  const { data: pendingRefundsBadge } = useQuery({
+    queryKey: ['refund-requests', 'pending_approval', 'tab-badge'],
+    queryFn: async () => {
+      const res = await apiClient.get('/refund-requests?status=pending_approval&limit=1');
+      return res.data.data;
+    },
   });
 
   const { data: paymentsResult, isLoading: isLoadingPayments } = useQuery({
@@ -92,25 +104,35 @@ export default function Payments() {
 
   return (
     <div className="p-6 bg-card border border-border rounded-2xl shadow-sm space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <h3 className="text-base font-bold flex items-center gap-2">
           <CreditCard size={20} className="text-primary" />
-          Payments & Approvals
+          Refund &amp; Payment Requests
         </h3>
         
         <div className="flex bg-secondary/20 p-1 rounded-lg">
+          {canViewPaymentRequests && (
+            <button 
+              onClick={() => setActiveTab('requests')}
+              className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${activeTab === 'requests' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              Payment Requests {requests.length > 0 && <span className="ml-1 bg-primary text-primary-foreground px-1.5 py-0.5 rounded-full text-[9px]">{requests.length}</span>}
+            </button>
+          )}
           <button 
-            onClick={() => setActiveTab('requests')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${activeTab === 'requests' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            onClick={() => setActiveTab('refunds')}
+            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${activeTab === 'refunds' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
-            Pending Approvals {requests.length > 0 && <span className="ml-1 bg-primary text-primary-foreground px-1.5 py-0.5 rounded-full text-[9px]">{requests.length}</span>}
+            Refund Requests {(pendingRefundsBadge?.total || 0) > 0 && <span className="ml-1 bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[9px]">{pendingRefundsBadge.total}</span>}
           </button>
-          <button 
-            onClick={() => setActiveTab('ledger')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${activeTab === 'ledger' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            Global Ledger
-          </button>
+          {canViewPaymentRequests && (
+            <button 
+              onClick={() => setActiveTab('ledger')}
+              className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors ${activeTab === 'ledger' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              Global Ledger
+            </button>
+          )}
         </div>
       </div>
 
@@ -129,6 +151,7 @@ export default function Payments() {
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground uppercase font-semibold">
+                    <th className="py-3 px-4">Type</th>
                     <th className="py-3 px-4">Submitted By</th>
                     <th className="py-3 px-4">Booking Ref</th>
                     <th className="py-3 px-4">Amount</th>
@@ -142,6 +165,11 @@ export default function Payments() {
                 <tbody className="divide-y divide-border/60">
                   {requests.map((req: any) => (
                     <tr key={req.id} className="hover:bg-secondary/25 transition-colors">
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          Payment
+                        </span>
+                      </td>
                       <td className="py-3.5 px-4 font-semibold text-xs">
                         {req.createdBy?.firstName} {req.createdBy?.lastName}
                       </td>
@@ -204,6 +232,8 @@ export default function Payments() {
           />
         </div>
       )}
+
+      {activeTab === 'refunds' && <RefundRequestsSection />}
 
       {activeTab === 'ledger' && (
         <div>

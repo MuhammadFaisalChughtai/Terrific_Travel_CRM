@@ -89,6 +89,21 @@ export default function DashboardLayout() {
         user.roles.includes("SUPER_ADMIN")),
   });
 
+  const { data: pendingRefundRequests } = useQuery({
+    queryKey: ["refund-requests", "pending_approval", "badge"],
+    queryFn: async () => {
+      const res = await apiClient.get(
+        "/refund-requests?status=pending_approval&limit=1",
+      );
+      return res.data.data;
+    },
+    enabled: !!user,
+  });
+
+  const totalPendingRequestsCount =
+    (Array.isArray(pendingApprovals) ? pendingApprovals.length : 0) +
+    (pendingRefundRequests?.total || 0);
+
   const { data: cancellationData } = useQuery<{
     counts?: { danger?: number };
   }>({
@@ -402,10 +417,10 @@ export default function DashboardLayout() {
       roles: ["Admin", "SuperAdmin"],
     },
     {
-      name: "Payment Approvals",
+      name: "Refund & Payment Requests",
       path: "/payments",
       icon: DollarSign,
-      permission: ["payments:read", "payments:approve"],
+      permission: ["payments:read", "payments:approve", "bookings:read", "bookings:read_own"],
     },
     {
       name: "Attendance",
@@ -525,15 +540,14 @@ export default function DashboardLayout() {
                 {showFull ? (
                   <span className="text-sm whitespace-nowrap flex-1 flex items-center justify-between w-full">
                     <span>{item.name}</span>
-                    {item.name === "Payment Approvals" &&
-                      pendingApprovals &&
-                      pendingApprovals.length > 0 && (
+                    {item.name === "Refund & Payment Requests" &&
+                      totalPendingRequestsCount > 0 && (
                         <span
                           className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none flex items-center justify-center ${
                             isActive ? "bg-white text-primary" : "bg-primary text-primary-foreground"
                           }`}
                         >
-                          {pendingApprovals.length}
+                          {totalPendingRequestsCount}
                         </span>
                       )}
                     {item.name === "Free Cancellation" &&
@@ -569,9 +583,8 @@ export default function DashboardLayout() {
                   </span>
                 ) : (
                   <>
-                    {item.name === "Payment Approvals" &&
-                      pendingApprovals &&
-                      pendingApprovals.length > 0 && (
+                    {item.name === "Refund & Payment Requests" &&
+                      totalPendingRequestsCount > 0 && (
                         <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card shadow-sm" />
                       )}
                     {item.name === "Free Cancellation" &&
