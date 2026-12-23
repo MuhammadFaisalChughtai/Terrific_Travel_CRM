@@ -36,6 +36,7 @@ import CatalogPage from "./pages/Catalog";
 import FreeCancellationPage from "./pages/FreeCancellationPage";
 import PendingPaymentsPage from "./pages/PendingPayments";
 import { PermissionRoute } from "./components/PermissionRoute";
+import { SnowfallEffect } from "./components/SnowfallEffect";
 import { useAuthStore } from "./store/auth.store";
 import { apiClient } from "./api/client";
 
@@ -328,6 +329,7 @@ function AppRouter() {
         {/* Public — no auth required */}
         <Route path="/passenger-form/:token" element={<PassengerForm />} />
       </Routes>
+      <SnowfallEffect />
       <Toaster
         position="bottom-right"
         toastOptions={{
