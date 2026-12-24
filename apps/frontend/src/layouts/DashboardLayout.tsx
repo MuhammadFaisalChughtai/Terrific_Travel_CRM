@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/auth.store";
@@ -44,16 +44,12 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-export default function DashboardLayout() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const user = useAuthStore((state) => state.user);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
-  const [headerClocks, setHeaderClocks] = useState({ uk: "", pkt: "" });
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
+const NavbarClocks = React.memo(function NavbarClocks() {
+  const [clocks, setClocks] = useState({ uk: "", pkt: "" });
 
   useEffect(() => {
     const updateNavbarClocks = () => {
+      if (document.hidden) return;
       const now = new Date();
       const uk = now.toLocaleTimeString("en-GB", {
         timeZone: "Europe/London",
@@ -67,12 +63,37 @@ export default function DashboardLayout() {
         minute: "2-digit",
         hour12: true,
       });
-      setHeaderClocks({ uk, pkt });
+      setClocks((prev) =>
+        prev.uk === uk && prev.pkt === pkt ? prev : { uk, pkt },
+      );
     };
     updateNavbarClocks();
-    const interval = setInterval(updateNavbarClocks, 1000);
+    const interval = setInterval(updateNavbarClocks, 15000);
     return () => clearInterval(interval);
   }, []);
+
+  return (
+    <div className="hidden sm:flex items-center gap-2 bg-secondary/80 dark:bg-secondary/40 border border-border/80 rounded-xl px-3 py-1.5 text-xs font-semibold shadow-inner">
+      <div className="flex items-center gap-1.5 pr-2.5 border-r border-border/60">
+        <span className="text-xs">🇬🇧</span>
+        <span className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">UK:</span>
+        <span className="font-bold font-mono text-foreground text-xs">{clocks.uk || "—"}</span>
+      </div>
+      <div className="flex items-center gap-1.5 pl-0.5">
+        <span className="text-xs">🇵🇰</span>
+        <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">PKT:</span>
+        <span className="font-bold font-mono text-emerald-700 dark:text-emerald-300 text-xs">{clocks.pkt || "—"}</span>
+      </div>
+    </div>
+  );
+});
+
+export default function DashboardLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   const { can } = usePermission();
 
@@ -113,7 +134,9 @@ export default function DashboardLayout() {
       return res.data.data;
     },
     enabled: !!user,
-    refetchInterval: 60000,
+    staleTime: 60000,
+    refetchInterval: 120000,
+    refetchIntervalInBackground: false,
   });
 
   const urgentDangerCount = cancellationData?.counts?.danger || 0;
@@ -127,7 +150,9 @@ export default function DashboardLayout() {
       return res.data.data;
     },
     enabled: !!user,
-    refetchInterval: 60000,
+    staleTime: 60000,
+    refetchInterval: 120000,
+    refetchIntervalInBackground: false,
   });
 
   const urgentMissingHotelCount = missingHotelData?.counts?.total || 0;
@@ -141,7 +166,9 @@ export default function DashboardLayout() {
       return res.data.data;
     },
     enabled: !!user,
-    refetchInterval: 60000,
+    staleTime: 60000,
+    refetchInterval: 120000,
+    refetchIntervalInBackground: false,
   });
 
   const urgentPendingPaymentCount = pendingPaymentAlertsData?.counts?.total || 0;
@@ -154,7 +181,9 @@ export default function DashboardLayout() {
       return res.data.data;
     },
     enabled: !!user,
-    refetchInterval: 15000,
+    staleTime: 30000,
+    refetchInterval: 60000,
+    refetchIntervalInBackground: false,
   });
 
   const toggleBreakMutation = useMutation({
@@ -218,7 +247,9 @@ export default function DashboardLayout() {
   useEffect(() => {
     if (!user?.id) return;
     fetchNotifications();
-    const interval = setInterval(() => fetchNotifications(), 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchNotifications();
+    }, 60000);
     return () => clearInterval(interval);
   }, [user?.id, fetchNotifications]);
 
@@ -230,7 +261,9 @@ export default function DashboardLayout() {
       return res.data.data;
     },
     enabled: !!user,
-    refetchInterval: 30000,
+    staleTime: 60000,
+    refetchInterval: 120000,
+    refetchIntervalInBackground: false,
   });
 
   const pendingFinesList =
@@ -658,18 +691,7 @@ export default function DashboardLayout() {
 
           <div className="flex items-center gap-2.5 sm:gap-4">
             {/* Live Dual Timezone Clocks (UK & Pakistan) */}
-            <div className="hidden sm:flex items-center gap-2 bg-secondary/80 dark:bg-secondary/40 border border-border/80 rounded-xl px-3 py-1.5 text-xs font-semibold shadow-inner">
-              <div className="flex items-center gap-1.5 pr-2.5 border-r border-border/60">
-                <span className="text-xs">🇬🇧</span>
-                <span className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">UK:</span>
-                <span className="font-bold font-mono text-foreground text-xs">{headerClocks.uk || "—"}</span>
-              </div>
-              <div className="flex items-center gap-1.5 pl-0.5">
-                <span className="text-xs">🇵🇰</span>
-                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">PKT:</span>
-                <span className="font-bold font-mono text-emerald-700 dark:text-emerald-300 text-xs">{headerClocks.pkt || "—"}</span>
-              </div>
-            </div>
+            <NavbarClocks />
 
             {/* Quick Break / Unbreak Control for Staff in Navbar */}
             {todayAttendance?.checkInTime && !todayAttendance?.checkOutTime && (
