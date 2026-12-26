@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api/client";
 import { formatCurrency } from "@tms/shared-utils";
+import { classifyBooking, BOOKING_TYPE_MAP } from "../utils/booking-classifier";
 import { toast } from "sonner";
 import {
   Wallet,
@@ -1930,6 +1931,19 @@ export default function BookingManager({
                         <span className="text-[15px] font-black text-foreground">
                           {formatCurrency(booking.totalPrice)}
                         </span>
+                        {(() => {
+                          const bType = classifyBooking(booking);
+                          if (!bType) return null;
+                          const cfg = BOOKING_TYPE_MAP[bType];
+                          return (
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wide ${cfg.badgeClass}`}
+                              title={`Booking Classification: ${cfg.label}`}
+                            >
+                              {cfg.label}
+                            </span>
+                          );
+                        })()}
                         {hasAnyPriceIncrease && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                             <ArrowUpRight size={9} /> Rate Increased

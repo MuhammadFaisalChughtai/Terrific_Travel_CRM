@@ -10,6 +10,7 @@ import { auditLogService } from './audit.service';
 import { agentMarginService } from './agent-margin.service';
 import { isCustomerTransaction } from '../utils/booking-financials';
 import { sortFlightsChronologically, parseFlightTimeMinutes } from '../utils/flight-sorting';
+import { classifyBooking } from '../utils/booking-classifier';
 
 /**
  * Resolves a bookingDate according to UK (Europe/London) timezone.
@@ -537,6 +538,7 @@ export class BookingsService {
 
         return {
           ...booking,
+          bookingType: classifyBooking(booking),
           nearestUpcomingDate,
           nextServiceType,
           daysLeft,
@@ -545,6 +547,10 @@ export class BookingsService {
       });
 
       let filteredItems = computedItems;
+      if (query.bookingType && query.bookingType !== 'Any' && query.bookingType !== 'ALL') {
+        const targetType = String(query.bookingType).toUpperCase().trim();
+        filteredItems = filteredItems.filter((booking: any) => booking.bookingType === targetType);
+      }
       if (query.search) {
         const s = query.search.toLowerCase().trim();
         filteredItems = filteredItems.filter((booking: any) => {
@@ -794,6 +800,26 @@ export class BookingsService {
     if (andFilters.length > 0) {
       where.AND = andFilters;
     }
+
+    if (query.bookingType && query.bookingType !== 'Any' && query.bookingType !== 'ALL') {
+      const targetType = String(query.bookingType).toUpperCase().trim();
+      const candidates = await prisma.booking.findMany({
+        where,
+        select: {
+          id: true,
+          accommodations: { select: { city: true, hotelName: true, hotelAddress: true } },
+          flightServices: { select: { departedFrom: true, arrivedAt: true } },
+          transportServices: { select: { id: true } },
+          visaServices: { select: { id: true } },
+        },
+      });
+      const matchingIds = candidates
+        .filter((b) => classifyBooking(b) === targetType)
+        .map((b) => b.id);
+      andFilters.push({ id: { in: matchingIds } });
+      where.AND = andFilters;
+    }
+
     const [total, items] = await Promise.all([
       prisma.booking.count({ where }),
       prisma.booking.findMany({
@@ -839,6 +865,8 @@ export class BookingsService {
       if (item.flightServices && item.flightServices.length > 0) {
         item.flightServices = sortFlightsChronologically(item.flightServices);
       }
+
+      (item as any).bookingType = classifyBooking(item);
 
       if (item.transactions && item.transactions.length > 0) {
         const clientPaidSum = Math.round(
@@ -1001,6 +1029,8 @@ export class BookingsService {
     if (booking.flightServices && booking.flightServices.length > 0) {
       booking.flightServices = sortFlightsChronologically(booking.flightServices);
     }
+
+    (booking as any).bookingType = classifyBooking(booking);
 
     // Auto-heal legacy inverted price adjustments (where rate increase was stored with additionalProfit instead of reducedProfit)
     if (booking.hotelPriceAdjustments) {

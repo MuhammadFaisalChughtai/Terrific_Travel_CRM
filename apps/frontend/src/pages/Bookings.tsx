@@ -31,6 +31,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { computeBookingFinancials } from "../utils/bookingFinancials";
+import {
+  classifyBooking,
+  BOOKING_TYPE_MAP,
+  BOOKING_TYPE_OPTIONS,
+} from "../utils/booking-classifier";
 import Pagination from "../components/Pagination";
 import Modal from "../components/Modal";
 import BookingManager from "../components/BookingManager";
@@ -124,6 +129,7 @@ export default function Bookings() {
   const [filterCustomerEmail, setFilterCustomerEmail] = useState("");
 
   const [filterStatus, setFilterStatus] = useState("Any");
+  const [filterBookingType, setFilterBookingType] = useState("Any");
   const [filterLockedStatus, setFilterLockedStatus] = useState("Any");
   const [filterPaymentStatus, setFilterPaymentStatus] = useState("Any");
 
@@ -205,6 +211,9 @@ export default function Bookings() {
         params.append("customerEmail", appliedFilters.customerEmail);
       if (appliedFilters.status && appliedFilters.status !== "Any") {
         params.append("status", appliedFilters.status);
+      }
+      if (appliedFilters.bookingType && appliedFilters.bookingType !== "Any") {
+        params.append("bookingType", appliedFilters.bookingType);
       }
       if (
         appliedFilters.lockedStatus &&
@@ -420,6 +429,7 @@ export default function Bookings() {
       customerName: filterCustomerName,
       customerEmail: filterCustomerEmail,
       status: filterStatus,
+      bookingType: filterBookingType,
       lockedStatus: filterLockedStatus,
       paymentStatus: filterPaymentStatus,
       customerPhone: filterPhoneVal,
@@ -438,6 +448,7 @@ export default function Bookings() {
     setFilterCustomerName("");
     setFilterCustomerEmail("");
     setFilterStatus("Any");
+    setFilterBookingType("Any");
     setFilterLockedStatus("Any");
     setFilterPaymentStatus("Any");
     setFilterPhoneVal("");
@@ -526,11 +537,66 @@ export default function Bookings() {
 
       {/* Main Bookings List */}
       <div className="p-6 bg-card border border-border rounded-2xl shadow-sm space-y-6">
-        <h3 className="text-base font-bold flex items-center gap-2">
-          {isAgent && agentViewMode === "mine"
-            ? "My Bookings"
-            : "All Travel Reservations"}
-        </h3>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <h3 className="text-base font-bold flex items-center gap-2">
+            {isAgent && agentViewMode === "mine"
+              ? "My Bookings"
+              : "All Travel Reservations"}
+          </h3>
+
+          {/* Quick Booking Type Classification Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFilterBookingType("Any");
+                setAppliedFilters((prev: any) => {
+                  const next = { ...prev };
+                  delete next.bookingType;
+                  return next;
+                });
+                setCurrentPage(1);
+              }}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                !appliedFilters.bookingType || appliedFilters.bookingType === "Any"
+                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  : "bg-secondary/40 text-muted-foreground border-border hover:bg-secondary hover:text-foreground"
+              }`}
+            >
+              All Types
+            </button>
+            {BOOKING_TYPE_OPTIONS.map((opt) => {
+              const isActive = appliedFilters.bookingType === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    const nextVal = isActive ? "Any" : opt.value;
+                    setFilterBookingType(nextVal);
+                    setAppliedFilters((prev: any) => {
+                      const next = { ...prev };
+                      if (nextVal === "Any") {
+                        delete next.bookingType;
+                      } else {
+                        next.bookingType = nextVal;
+                      }
+                      return next;
+                    });
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                    isActive
+                      ? opt.pillActiveClass
+                      : "bg-secondary/40 text-muted-foreground border-border hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground flex flex-col items-center justify-center gap-3">
@@ -566,6 +632,7 @@ export default function Bookings() {
                     <tr className="bg-secondary/20 text-[11px] uppercase tracking-wider text-muted-foreground font-black border-b border-border">
                       <th className="px-4 py-3 w-12 text-center">No.</th>
                       <th className="px-4 py-3">Ref</th>
+                      <th className="px-4 py-3 text-center">Type</th>
                       <th 
                         className="px-4 py-3 cursor-pointer select-none hover:bg-secondary/10 transition-colors"
                         onClick={() => handleSort("bookingDate")}
@@ -767,6 +834,23 @@ export default function Bookings() {
                                 </span>
                               )}
                             </div>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap text-center align-middle">
+                            {(() => {
+                              const bType = classifyBooking(booking);
+                              if (!bType) {
+                                return <span className="text-muted-foreground text-xs">—</span>;
+                              }
+                              const cfg = BOOKING_TYPE_MAP[bType];
+                              return (
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${cfg.badgeClass}`}
+                                  title={`Booking Type: ${cfg.label}`}
+                                >
+                                  {cfg.label}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap text-muted-foreground align-middle">
                             <div className="font-medium text-foreground">{bookingDate}</div>
@@ -1347,6 +1431,25 @@ export default function Bookings() {
                 {agents?.map((a: any) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* BOOKING TYPE */}
+            <div className="space-y-1">
+              <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                BOOKING TYPE
+              </label>
+              <select
+                value={filterBookingType}
+                onChange={(e) => setFilterBookingType(e.target.value)}
+                className="w-full bg-secondary/20 border border-border/80 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground transition-all focus:bg-background"
+              >
+                <option value="Any">Any</option>
+                {BOOKING_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
