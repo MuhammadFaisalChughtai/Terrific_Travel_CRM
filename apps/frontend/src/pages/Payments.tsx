@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useNotificationStore } from '../store/notification.store';
 import { usePermission } from '../hooks/usePermission';
 import RefundRequestsSection from '../components/RefundRequestsSection';
+import BookingManager from '../components/BookingManager';
 
 export default function Payments() {
   const { can } = usePermission();
@@ -20,6 +21,7 @@ export default function Payments() {
 
   const [requestsPage, setRequestsPage] = useState(1);
   const [ledgerPage, setLedgerPage] = useState(1);
+  const [openBooking, setOpenBooking] = useState<{ id: string; ref?: string } | null>(null);
   const limit = 10;
 
   const { data: requestsResult, isLoading: isLoadingRequests } = useQuery({
@@ -140,7 +142,23 @@ export default function Payments() {
                     {req.createdBy?.firstName} {req.createdBy?.lastName}
                   </td>
                   <td className="py-3 px-3 font-mono text-xs text-primary whitespace-nowrap">
-                    {req.booking?.bookingReference || req.bookingId.substring(0, 8)}
+                    {req.bookingId ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenBooking({
+                            id: req.bookingId,
+                            ref: req.booking?.bookingReference,
+                          })
+                        }
+                        className="font-mono font-semibold text-primary hover:underline hover:bg-secondary/40 px-1.5 py-0.5 -mx-1.5 rounded transition-colors cursor-pointer text-left"
+                        title="Open Booking Details"
+                      >
+                        {req.booking?.bookingReference || req.bookingId.substring(0, 8)}
+                      </button>
+                    ) : (
+                      <span>{req.booking?.bookingReference || "—"}</span>
+                    )}
                   </td>
                   <td className="py-3 px-3 font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                     {formatCurrency(req.amount)}
@@ -358,7 +376,21 @@ export default function Payments() {
                     return (
                       <tr key={payment.id} className="hover:bg-secondary/25 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-bold text-xs truncate max-w-[150px]">{payment.transactionId || 'N/A'}</td>
-                        <td className="py-3.5 px-4 font-mono text-xs">{payment.bookingId.substring(0, 8).toUpperCase()}</td>
+                        <td className="py-3.5 px-4 font-mono text-xs">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenBooking({
+                                id: payment.bookingId,
+                                ref: payment.booking?.bookingReference,
+                              })
+                            }
+                            className="font-mono font-semibold text-primary hover:underline cursor-pointer"
+                            title="Open Booking Details"
+                          >
+                            {payment.booking?.bookingReference || payment.bookingId.substring(0, 8).toUpperCase()}
+                          </button>
+                        </td>
                         <td className="py-3.5 px-4 font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(payment.amount)}</td>
                         <td className="py-3.5 px-4 text-xs font-semibold">{payment.provider}</td>
                         <td className="py-3.5 px-4">
@@ -386,6 +418,14 @@ export default function Payments() {
           />
         </div>
       )}
+
+      {/* Direct Booking Viewer Modal */}
+      <BookingManager
+        isOpen={!!openBooking}
+        bookingId={openBooking?.id || null}
+        bookingReference={openBooking?.ref}
+        onClose={() => setOpenBooking(null)}
+      />
     </div>
   );
 }

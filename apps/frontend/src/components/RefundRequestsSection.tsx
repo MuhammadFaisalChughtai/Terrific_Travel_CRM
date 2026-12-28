@@ -18,6 +18,7 @@ import {
 import Pagination from "./Pagination";
 import Modal from "./Modal";
 import RefundRequestModal from "./RefundRequestModal";
+import BookingManager from "./BookingManager";
 
 function isAdminUser(user: any): boolean {
   if (!user?.roles || !Array.isArray(user.roles)) return false;
@@ -57,6 +58,7 @@ export default function RefundRequestsSection() {
   const [rejectReason, setRejectReason] = useState("");
   const [approveTarget, setApproveTarget] = useState<any | null>(null);
   const [approveTxRef, setApproveTxRef] = useState("");
+  const [openBooking, setOpenBooking] = useState<{ id: string; ref?: string } | null>(null);
 
   const { data: result, isLoading } = useQuery({
     queryKey: ["refund-requests", statusFilter, page],
@@ -240,8 +242,24 @@ export default function RefundRequestsSection() {
                     {req.createdBy?.firstName} {req.createdBy?.lastName}
                   </td>
                   <td className="py-3.5 px-4 font-mono text-xs text-primary">
-                    {req.booking?.bookingReference ||
-                      req.bookingId?.substring(0, 8)}
+                    {req.bookingId ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenBooking({
+                            id: req.bookingId,
+                            ref: req.booking?.bookingReference,
+                          })
+                        }
+                        className="font-mono font-semibold text-primary hover:underline hover:bg-secondary/40 px-1.5 py-0.5 -mx-1.5 rounded transition-colors cursor-pointer text-left"
+                        title="Open Booking Details"
+                      >
+                        {req.booking?.bookingReference ||
+                          req.bookingId?.substring(0, 8)}
+                      </button>
+                    ) : (
+                      <span>{req.booking?.bookingReference || "—"}</span>
+                    )}
                   </td>
                   <td className="py-3.5 px-4 font-bold text-rose-600 dark:text-rose-400">
                     {formatRefundAmount(req.amount, req.currency)}
@@ -336,10 +354,22 @@ export default function RefundRequestsSection() {
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-500/10 text-rose-600">
                   Refund
                 </span>
-                <span className="font-mono font-bold text-primary">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedRequest.bookingId) {
+                      setOpenBooking({
+                        id: selectedRequest.bookingId,
+                        ref: selectedRequest.booking?.bookingReference,
+                      });
+                    }
+                  }}
+                  className="font-mono font-bold text-primary hover:underline cursor-pointer"
+                  title="Open Booking Details"
+                >
                   {selectedRequest.booking?.bookingReference ||
                     selectedRequest.bookingId}
-                </span>
+                </button>
               </div>
               {renderStatusBadge(selectedRequest.status)}
             </div>
@@ -658,6 +688,14 @@ export default function RefundRequestsSection() {
           </form>
         )}
       </Modal>
+
+      {/* Direct Booking Viewer Modal */}
+      <BookingManager
+        isOpen={!!openBooking}
+        bookingId={openBooking?.id || null}
+        bookingReference={openBooking?.ref}
+        onClose={() => setOpenBooking(null)}
+      />
     </div>
   );
 }
