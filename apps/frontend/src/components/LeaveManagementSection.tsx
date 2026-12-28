@@ -612,7 +612,11 @@ export function MyLeavesPanel() {
 /**
  * Organization-Wide Leave Management Panel (Admin & Manager ONLY)
  */
-export function OrgLeavesManagementPanel() {
+export function OrgLeavesManagementPanel({
+  canApproveReject = true,
+}: {
+  canApproveReject?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [subTab, setSubTab] = useState<"requests" | "balances" | "deductions">("requests");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -871,28 +875,32 @@ export function OrgLeavesManagementPanel() {
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         {req.status === "PENDING" ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReviewNotes("");
-                                setReviewModal({ request: req, action: "APPROVE" });
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                            >
-                              <Check size={12} /> Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReviewNotes("");
-                                setReviewModal({ request: req, action: "REJECT" });
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
-                            >
-                              <X size={12} /> Reject
-                            </button>
-                          </div>
+                          canApproveReject ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewNotes("");
+                                  setReviewModal({ request: req, action: "APPROVE" });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                              >
+                                <Check size={12} /> Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewNotes("");
+                                  setReviewModal({ request: req, action: "REJECT" });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                              >
+                                <X size={12} /> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground italic">View Only</span>
+                          )
                         ) : (
                           <span className="text-[10px] text-muted-foreground italic">Processed</span>
                         )}

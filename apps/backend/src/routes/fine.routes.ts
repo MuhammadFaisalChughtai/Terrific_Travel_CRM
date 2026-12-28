@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.middleware';
-import { requireRoles } from '../middleware/rbac.middleware';
+import { requirePermissions } from '../middleware/rbac.middleware';
 import {
   getMyFines,
   getAllFines,
@@ -16,10 +16,10 @@ router.use(authMiddleware as any);
 // Agent Portal route
 router.get('/my-fines', getMyFines);
 
-// Admin routes
-router.get('/admin/all', requireRoles('SUPER_ADMIN', 'ADMIN', 'Admin') as any, getAllFines);
-router.post('/admin/issue', requireRoles('SUPER_ADMIN', 'ADMIN', 'Admin') as any, issueFine);
-router.patch('/admin/:id/waive', requireRoles('SUPER_ADMIN', 'ADMIN', 'Admin') as any, waiveFine);
-router.patch('/admin/:id', requireRoles('SUPER_ADMIN', 'ADMIN', 'Admin') as any, updateFine);
+// Staff Fines & Penalties management routes (Dynamic PBAC)
+router.get('/admin/all', requirePermissions('attendance:manage') as any, getAllFines);
+router.post('/admin/issue', requirePermissions('attendance:manage') as any, issueFine);
+router.patch('/admin/:id/waive', requirePermissions('attendance:manage') as any, waiveFine);
+router.patch('/admin/:id', requirePermissions('attendance:manage') as any, updateFine);
 
 export default router;

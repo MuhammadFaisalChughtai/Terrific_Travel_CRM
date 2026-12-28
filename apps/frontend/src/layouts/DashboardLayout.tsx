@@ -459,7 +459,14 @@ export default function DashboardLayout() {
       name: "Attendance",
       path: "/attendance",
       icon: Clock,
-      permission: ["attendance:read", "attendance:log", "attendance:manage"],
+      permission: [
+        "attendance:read",
+        "attendance:log",
+        "attendance:manage",
+        "leaves:apply",
+        "leaves:read",
+        "leaves:manage",
+      ],
       roles: ["Admin", "Manager", "Agent"],
     },
     {

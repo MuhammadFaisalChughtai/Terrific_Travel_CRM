@@ -252,6 +252,24 @@ export const SYSTEM_PERMISSIONS: SystemPermissionDef[] = [
     description: 'Allows adjusting attendance logs, issuing fines or bonuses.',
   },
   {
+    name: 'leaves:apply',
+    module: 'Attendance & HR',
+    displayName: 'Apply for Own Casual / Sick Leave',
+    description: 'Allows viewing own Casual & Sick leave balances and submitting leave requests.',
+  },
+  {
+    name: 'leaves:read',
+    module: 'Attendance & HR',
+    displayName: 'View All Staff Leaves & Balances',
+    description: 'Allows viewing organization-wide leave requests, employee leave balances, and absence deductions.',
+  },
+  {
+    name: 'leaves:manage',
+    module: 'Attendance & HR',
+    displayName: 'Manage & Approve Staff Leaves',
+    description: 'Allows approving or rejecting employee Casual & Sick leave applications.',
+  },
+  {
     name: 'payroll:read',
     module: 'Attendance & HR',
     displayName: 'View Staff Payslips',

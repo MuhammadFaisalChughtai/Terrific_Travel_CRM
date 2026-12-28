@@ -6,6 +6,10 @@ export async function syncPermissionsRegistry(prisma: PrismaClient) {
   try {
     logger.info('Syncing dynamic permissions registry with database...');
 
+    // Track which permissions did not exist before this sync so we can seed initial defaults once
+    const existingPerms = await prisma.permission.findMany({ select: { name: true } });
+    const existingPermNames = new Set(existingPerms.map((p) => p.name));
+
     // 1. Upsert all system permissions
     for (const def of SYSTEM_PERMISSIONS) {
       await prisma.permission.upsert({
@@ -22,6 +26,27 @@ export async function syncPermissionsRegistry(prisma: PrismaClient) {
           description: def.description,
         },
       });
+    }
+
+    // 1b. Seed initial defaults for newly introduced Leave permissions (never overwrites admin toggles later)
+    const defaultRoleMappingsForNewPerms: Record<string, string[]> = {
+      'leaves:apply': ['Manager', 'MANAGER', 'Flight Executive', 'Agent', 'TRAVEL_AGENT'],
+      'leaves:read': ['Manager', 'MANAGER'],
+      'leaves:manage': ['Manager', 'MANAGER'],
+    };
+
+    for (const [permName, roleNames] of Object.entries(defaultRoleMappingsForNewPerms)) {
+      if (existingPermNames.has(permName)) continue;
+      const perm = await prisma.permission.findUnique({ where: { name: permName } });
+      if (!perm) continue;
+      const targetRoles = await prisma.role.findMany({ where: { name: { in: roleNames } } });
+      for (const role of targetRoles) {
+        await prisma.rolePermission.upsert({
+          where: { roleId_permissionId: { roleId: role.id, permissionId: perm.id } },
+          create: { roleId: role.id, permissionId: perm.id },
+          update: {},
+        });
+      }
     }
 
     // 2. Mark default built-in roles as isSystem

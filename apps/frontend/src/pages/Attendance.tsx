@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, differenceInMinutes } from "date-fns";
 import { useAuthStore } from "../store/auth.store";
+import { usePermission } from "../hooks/usePermission";
 import { apiClient } from "../api/client";
 import { LogIn, LogOut, CheckCircle2, XCircle, Clock, Filter, Users, Loader2, Edit, AlertCircle, ShieldAlert, ShieldCheck, Plus, Check, Gift, Award, Calendar, Coffee, Play } from "lucide-react";
 import { toast } from "sonner";
@@ -111,20 +112,20 @@ function BreakLiveTimer({ startTime }: { startTime?: string | null }) {
 
 export default function Attendance() {
   const user = useAuthStore((state) => state.user);
+  const { can } = usePermission();
   const queryClient = useQueryClient();
   const isAdmin = user?.roles.some((r) => {
     const up = r.toUpperCase().replace(/[\s_-]+/g, "");
     return ["SUPERADMIN", "ADMIN", "ADMINISTRATOR", "ROOT"].includes(up);
   });
-  const isManager = !isAdmin && user?.roles.some((r) => {
-    const up = r.toUpperCase().replace(/[\s_-]+/g, "");
-    return ["MANAGER", "BRANCHMANAGER"].includes(up);
-  });
-  const canViewAudit = isAdmin;
-  const canManageLeaves = isAdmin || isManager;
+  const canViewAudit = isAdmin || can(["attendance:read", "attendance:manage"]);
+  const canManageAttendance = isAdmin || can("attendance:manage");
+  const canViewLeaves = isAdmin || can(["leaves:read", "leaves:manage"]);
+  const canManageLeaves = isAdmin || can("leaves:manage");
+  const canApplyOwnLeave = isAdmin || can(["leaves:apply", "leaves:read", "leaves:manage"]);
 
   const [activeTab, setActiveTab] = useState<"log" | "sheet" | "fines" | "bonuses" | "leaves">(
-    canViewAudit ? "sheet" : canManageLeaves ? "leaves" : "log"
+    canViewAudit ? "sheet" : canViewLeaves ? "leaves" : "log"
   );
 
   const [filters, setFilters] = useState({
@@ -252,7 +253,7 @@ export default function Attendance() {
       });
       return res.data.data;
     },
-    enabled: canViewAudit,
+    enabled: canManageAttendance,
   });
 
   // Admin: Get All Staff Bonuses
@@ -272,7 +273,7 @@ export default function Attendance() {
       });
       return res.data.data;
     },
-    enabled: canViewAudit,
+    enabled: canManageAttendance,
   });
 
   const allAttendance = allAttendanceResult?.items || [];
@@ -565,9 +566,11 @@ export default function Attendance() {
         </div>
 
         {/* Employee Personal Leave Balances, Application & History — Placed immediately after Check-In/Out */}
-        <div className="pt-4 border-t border-border">
-          <MyLeavesPanel />
-        </div>
+        {canApplyOwnLeave && (
+          <div className="pt-4 border-t border-border">
+            <MyLeavesPanel />
+          </div>
+        )}
 
         {/* Agent Fines Summary Ledger */}
         <div className="space-y-4 pt-4 border-t border-border">
@@ -767,20 +770,22 @@ export default function Attendance() {
 
   return (
     <div className="space-y-6">
-      {(canViewAudit || canManageLeaves) && (
+      {(canViewAudit || canManageAttendance || canViewLeaves) && (
         <div className="flex flex-wrap border-b border-border mb-6">
           {canViewAudit && (
+            <button
+              onClick={() => setActiveTab("sheet")}
+              className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+                activeTab === "sheet"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Staff Auditing Sheet
+            </button>
+          )}
+          {canManageAttendance && (
             <>
-              <button
-                onClick={() => setActiveTab("sheet")}
-                className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
-                  activeTab === "sheet"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Staff Auditing Sheet
-              </button>
               <button
                 onClick={() => setActiveTab("fines")}
                 className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
@@ -803,7 +808,7 @@ export default function Attendance() {
               </button>
             </>
           )}
-          {canManageLeaves && (
+          {canViewLeaves && (
             <button
               onClick={() => setActiveTab("leaves")}
               className={`px-4 py-2 font-bold text-sm border-b-2 transition-all cursor-pointer ${
@@ -836,21 +841,25 @@ export default function Attendance() {
               <p className="text-muted-foreground">View and monitor daily attendance across all staff members.</p>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={() => setIsTimetablesOpen(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-xs transition-colors shadow-sm cursor-pointer"
-              >
-                <Clock size={16} />
-                Agent Timetables
-              </button>
+              {canManageAttendance && (
+                <>
+                  <button
+                    onClick={() => setIsTimetablesOpen(true)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Clock size={16} />
+                    Agent Timetables
+                  </button>
 
-              <button
-                onClick={() => setIsIssueFineOpen(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-xs transition-colors shadow-sm cursor-pointer"
-              >
-                <Plus size={16} />
-                Issue Manual Fine
-              </button>
+                  <button
+                    onClick={() => setIsIssueFineOpen(true)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Plus size={16} />
+                    Issue Manual Fine
+                  </button>
+                </>
+              )}
 
               <button
                 onClick={() => setShowFilters(true)}
@@ -1102,16 +1111,20 @@ export default function Attendance() {
                             </span>
                           </td>
                           <td className="p-3 text-right">
-                            <button
-                              onClick={() => {
-                                setSelectedRecord(record);
-                                setIsEditModalOpen(true);
-                              }}
-                              className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors"
-                              title="Edit Attendance"
-                            >
-                              <Edit size={14} />
-                            </button>
+                            {canManageAttendance ? (
+                              <button
+                                onClick={() => {
+                                  setSelectedRecord(record);
+                                  setIsEditModalOpen(true);
+                                }}
+                                className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+                                title="Edit Attendance"
+                              >
+                                <Edit size={14} />
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground italic">View Only</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1140,7 +1153,7 @@ export default function Attendance() {
             )}
           </div>
         </div>
-      ) : canViewAudit && activeTab === "fines" ? (
+      ) : canManageAttendance && activeTab === "fines" ? (
         <div className="space-y-6">
           <div className="flex justify-between items-center">
             <div>
@@ -1331,7 +1344,7 @@ export default function Attendance() {
             )}
           </div>
         </div>
-      ) : canViewAudit && activeTab === "bonuses" ? (
+      ) : canManageAttendance && activeTab === "bonuses" ? (
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
@@ -1494,7 +1507,7 @@ export default function Attendance() {
             )}
           </div>
         </div>
-      ) : canManageLeaves && activeTab === "leaves" ? (
+      ) : canViewLeaves && activeTab === "leaves" ? (
         <div className="space-y-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Employee Leave Management</h2>
@@ -1502,7 +1515,7 @@ export default function Attendance() {
               Review and approve/reject employee leave requests, monitor annual Casual &amp; Sick Leave balances (12 CL + 12 SL), and audit automatic absence deductions.
             </p>
           </div>
-          <OrgLeavesManagementPanel />
+          <OrgLeavesManagementPanel canApproveReject={canManageLeaves} />
         </div>
       ) : (
         renderLogAttendance()

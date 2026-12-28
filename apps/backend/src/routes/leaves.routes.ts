@@ -9,38 +9,23 @@ import {
   approveLeaveRequest,
   rejectLeaveRequest,
 } from '../controllers/leaves.controller';
-import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.middleware';
-import { ForbiddenException, UnauthorizedException } from '../middleware/error.middleware';
-import { Response, NextFunction } from 'express';
+import { authMiddleware } from '../middleware/auth.middleware';
+import { requirePermissions } from '../middleware/rbac.middleware';
 
 const router = Router();
 
 router.use(authMiddleware as any);
 
-// Strict Admin & Manager check (excludes Agents and Flight Executives so employees only see their own leaves)
-const requireAdminOrManagerOnly = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
-  if (!req.user) return next(new UnauthorizedException('Unauthorized.'));
-  const clean = (r: string) => (r || '').toUpperCase().replace(/[\s_-]+/g, '');
-  const roles = (req.user.roles || []).map(clean);
-  const allowed = roles.some((r) =>
-    ['ADMIN', 'SUPERADMIN', 'ROOT', 'ADMINISTRATOR', 'MANAGER', 'BRANCHMANAGER'].includes(r)
-  );
-  if (!allowed) {
-    return next(new ForbiddenException('Forbidden: Only Administrators and Managers can access organization-wide leave management.'));
-  }
-  return next();
-};
-
 // Employee self-service routes (strictly scoped to req.user's own leave records)
-router.get('/my-summary', getMyLeaveSummary);
-router.post('/apply', applyForLeave);
-router.delete('/my-requests/:id', cancelMyLeaveRequest);
+router.get('/my-summary', requirePermissions('leaves:apply', 'leaves:read', 'leaves:manage') as any, getMyLeaveSummary);
+router.post('/apply', requirePermissions('leaves:apply', 'leaves:manage') as any, applyForLeave);
+router.delete('/my-requests/:id', requirePermissions('leaves:apply', 'leaves:manage') as any, cancelMyLeaveRequest);
 
-// Organization-wide Leave Management & Approval routes (Admin & Manager ONLY)
-router.get('/admin/balances', requireAdminOrManagerOnly as any, getAllEmployeeBalances);
-router.get('/admin/requests', requireAdminOrManagerOnly as any, getAllLeaveRequests);
-router.get('/admin/deductions', requireAdminOrManagerOnly as any, getAllLeaveDeductions);
-router.patch('/:id/approve', requireAdminOrManagerOnly as any, approveLeaveRequest);
-router.patch('/:id/reject', requireAdminOrManagerOnly as any, rejectLeaveRequest);
+// Organization-wide Leave Management & Approval routes (controlled via Dynamic PBAC)
+router.get('/admin/balances', requirePermissions('leaves:read', 'leaves:manage') as any, getAllEmployeeBalances);
+router.get('/admin/requests', requirePermissions('leaves:read', 'leaves:manage') as any, getAllLeaveRequests);
+router.get('/admin/deductions', requirePermissions('leaves:read', 'leaves:manage') as any, getAllLeaveDeductions);
+router.patch('/:id/approve', requirePermissions('leaves:manage') as any, approveLeaveRequest);
+router.patch('/:id/reject', requirePermissions('leaves:manage') as any, rejectLeaveRequest);
 
 export default router;
