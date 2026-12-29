@@ -350,6 +350,7 @@ export default function PnrFlightModal({
   const [issueDate, setIssueDate] = useState('');
   const [notes, setNotes] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
+  const [checkInType, setCheckInType] = useState<'AUTO' | 'SELF'>('AUTO');
   const [associatedNationality, setAssociatedNationality] = useState<string>('ALL');
   const [passengerAssignmentMode, setPassengerAssignmentMode] = useState<'ALL' | 'SPECIFIC'>('ALL');
   const [assignedPassengerIds, setAssignedPassengerIds] = useState<string[]>([]);
@@ -420,6 +421,7 @@ export default function PnrFlightModal({
         setPersonalItem(flightToEdit.personalItem || '1 Personal Item Bag');
 
         let initialIsConnecting = false;
+        let initialCheckInType: 'AUTO' | 'SELF' = 'AUTO';
         let initialNotesText = flightToEdit.notes || '';
         let initialDepTerminal = '';
         let initialArrTerminal = '';
@@ -431,6 +433,7 @@ export default function PnrFlightModal({
           try {
             const parsed = JSON.parse(flightToEdit.notes);
             initialIsConnecting = !!parsed.isConnecting;
+            initialCheckInType = parsed.checkInType === 'SELF' ? 'SELF' : 'AUTO';
             initialDepTerminal = parsed.depTerminal || '';
             initialArrTerminal = parsed.arrTerminal || '';
             initialNotesText = parsed.actualNotes || '';
@@ -446,6 +449,7 @@ export default function PnrFlightModal({
         }
         setNotes(initialNotesText);
         setIsConnecting(initialIsConnecting);
+        setCheckInType(initialCheckInType);
         setAssociatedNationality(initialAssociatedNat);
         setPassengerAssignmentMode(initialAssignmentMode);
         setAssignedPassengerIds(initialAssignedIds);
@@ -490,6 +494,7 @@ export default function PnrFlightModal({
         setIssueDate('');
         setNotes('');
         setIsConnecting(false);
+        setCheckInType('AUTO');
         setAssociatedNationality('ALL');
         setPassengerAssignmentMode('ALL');
         setAssignedPassengerIds([]);
@@ -681,6 +686,7 @@ export default function PnrFlightModal({
           personalItem: "1 Personal Item Bag",
           notes: JSON.stringify({
             isConnecting: false,
+            checkInType: "AUTO",
             depTerminal: "",
             arrTerminal: "",
             actualNotes: "",
@@ -774,6 +780,7 @@ export default function PnrFlightModal({
       const finalArrivalDate = autoAdjustArrivalDate(date, arrivalDate || date);
       const notesJson = JSON.stringify({
         isConnecting,
+        checkInType,
         depTerminal: depTerminal || "",
         arrTerminal: arrTerminal || "",
         associatedNationality: associatedNationality || "ALL",
@@ -1624,6 +1631,35 @@ export default function PnrFlightModal({
                         className="accent-primary"
                       />
                       <span>Connecting Flight (Layovers apply before next segment)</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Check-In Type (Auto Check-in vs Self Check-in) */}
+                <div className="flex flex-col gap-1 col-span-2 bg-emerald-500/5 border border-emerald-500/20 p-3 rounded-xl">
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1">
+                    Check-In Type
+                  </span>
+                  <div className="flex flex-wrap items-center gap-5">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                      <input
+                        type="radio"
+                        name="checkInType"
+                        checked={checkInType === 'AUTO'}
+                        onChange={() => setCheckInType('AUTO')}
+                        className="accent-emerald-600"
+                      />
+                      <span>Auto Check-in (Default)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                      <input
+                        type="radio"
+                        name="checkInType"
+                        checked={checkInType === 'SELF'}
+                        onChange={() => setCheckInType('SELF')}
+                        className="accent-amber-600"
+                      />
+                      <span>Self Check-in</span>
                     </label>
                   </div>
                 </div>

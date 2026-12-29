@@ -4224,6 +4224,15 @@ export default function BookingManager({
                                               <span className="text-[10px] bg-secondary text-foreground/80 border border-border/70 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
                                                 {fs.flightClass || "Economy (Y)"}
                                               </span>
+                                              {parsedNotes?.checkInType === "SELF" ? (
+                                                <span className="text-[10px] bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                                                  Self Check-in
+                                                </span>
+                                              ) : (
+                                                <span className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                                                  Auto Check-in
+                                                </span>
+                                              )}
                                             </div>
 
                                             {airlineName && (
