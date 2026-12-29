@@ -133,15 +133,29 @@ export function parseAllPNRText(
     return `${clean.substring(0, 2)}:${clean.substring(2, 4)}`;
   };
 
-  let currentYear = defaultYear;
-  let prevDateObj: Date | null = null;
-  if (referenceDate) {
-    const ref = new Date(referenceDate);
-    if (!isNaN(ref.getTime())) {
-      prevDateObj = ref;
-      currentYear = ref.getFullYear();
+  // Parse a date-only local midnight from an ISO/date string or Date without timezone drift
+  const toLocalMidnight = (val?: string | Date | null): Date | null => {
+    if (!val) return null;
+    if (typeof val === 'string') {
+      const m = val.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) {
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      }
     }
-  }
+    const parsed = new Date(val);
+    if (isNaN(parsed.getTime())) return null;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  };
+
+  const today = new Date();
+  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const refMidnight = toLocalMidnight(referenceDate);
+
+  // Determine the baseline year for the first segment without letting timezone/hour offsets
+  // or a 1-2 day difference from booking.departureDate falsely bump 2027 -> 2028.
+  let currentYear = refMidnight ? refMidnight.getFullYear() : defaultYear;
+  let prevDateObj: Date | null = null;
+  const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
   for (const match of matches) {
     const airline = match[1].toUpperCase();
@@ -159,11 +173,35 @@ export function parseAllPNRText(
     let depDateObj: Date | null = null;
     if (monthIndex !== -1) {
       let d = new Date(currentYear, monthIndex, day);
-      if (prevDateObj && d < prevDateObj) {
-        // Chronological inversion across segments indicates rollover into the new year
+
+      if (!prevDateObj) {
+        // First segment in this PNR paste:
+        // If no explicit booking departure reference year was provided (or it's the current year),
+        // and the parsed date is clearly in the past relative to today (> 2 days ago),
+        // roll forward ONCE into next year (e.g. on 29 Dec 2026, "15JAN" -> 15 Jan 2027).
+        if (!refMidnight) {
+          if (todayMidnight.getTime() - d.getTime() > TWO_DAYS_MS) {
+            currentYear++;
+            d = new Date(currentYear, monthIndex, day);
+          }
+        } else {
+          // If booking.departureDate is e.g. 2026-12-30 and the first PNR segment is "15JAN"
+          // (more than 2 months earlier in the calendar year), roll forward to 2027.
+          // If booking.departureDate is already 2027-02-15 and segment is "15FEB" (or "14FEB"),
+          // it stays cleanly in 2027 and NEVER jumps to 2028.
+          const refMonthDiff = refMidnight.getMonth() - monthIndex;
+          if (refMonthDiff >= 6) {
+            currentYear++;
+            d = new Date(currentYear, monthIndex, day);
+          }
+        }
+      } else if (prevDateObj.getTime() - d.getTime() > TWO_DAYS_MS) {
+        // Subsequent segment: only roll into the next year if chronologically earlier by > 2 days
+        // (prevents same-day or 1-day GDS ordering differences from bumping 2027 -> 2028)
         currentYear++;
         d = new Date(currentYear, monthIndex, day);
       }
+
       depDateObj = d;
       const yyyy = d.getFullYear();
       const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -565,19 +603,16 @@ export default function PnrFlightModal({
       return;
     }
 
-    // Reference date from existing flights or booking departure date
-    let refDate: string | null = null;
-    if (otherSegments && otherSegments.length > 0) {
+    // Reference date from booking departure date (or earliest existing flight if departureDate is unset)
+    let refDate: string | null = currentBookingData?.departureDate || null;
+    if (!refDate && otherSegments && otherSegments.length > 0) {
       const dates = otherSegments
         .map((s: any) => s.date)
         .filter(Boolean)
         .sort();
       if (dates.length > 0) {
-        refDate = dates[dates.length - 1];
+        refDate = dates[0];
       }
-    }
-    if (!refDate && currentBookingData?.departureDate) {
-      refDate = currentBookingData.departureDate;
     }
 
     const parsedFlights = parseAllPNRText(pnrText, bookingYear, refDate);
