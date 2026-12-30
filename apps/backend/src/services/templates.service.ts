@@ -655,6 +655,7 @@ tbody tr:nth-child(even) { background: #F8FAFC; }
       <tr>
         <th>PAX TYPE</th>
         <th>PASSENGER NAME</th>
+        <th>SPECIAL ASSISTANCE</th>
         <th>E-TICKET NUMBER</th>
         <th>AGENCY IATA</th>
       </tr>

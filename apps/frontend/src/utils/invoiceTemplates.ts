@@ -2410,6 +2410,7 @@ function generateConsolidatedTicketHtml(
               <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Passenger Name</th>
               <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Nationality</th>
               <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">PNR</th>
+              <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Special Assistance</th>
               <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">E-Ticket Number</th>
               <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Agency IATA</th>
             </tr>
@@ -2423,6 +2424,7 @@ function generateConsolidatedTicketHtml(
                 <td style="padding: 6px 10px; color: #0F172A; text-transform: uppercase;"><strong>${formatPassengerName(p)}</strong></td>
                 <td style="padding: 6px 10px; color: #475569; font-weight: bold;">${p.nationality || "—"}</td>
                 <td style="padding: 6px 10px;">${renderPassengerPnrsCell(p, flights)}</td>
+                <td style="padding: 6px 10px; color: #475569;">${p.specialAssistance ? p.specialAssistance : "—"}</td>
                 <td style="padding: 6px 10px;">${renderPassengerTicketsCell(p, flights, idx)}</td>
                 <td style="padding: 6px 10px; color: #475569;">91206076</td>
               </tr>
@@ -2444,6 +2446,7 @@ function generateConsolidatedTicketHtml(
             <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">PAX Type</th>
             <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Passenger Name</th>
             <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">PNR</th>
+            <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Special Assistance</th>
             <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">E-Ticket Number</th>
             <th style="padding: 6px 10px; font-size: 9px; text-transform: uppercase;">Agency IATA</th>
           </tr>
@@ -2456,6 +2459,7 @@ function generateConsolidatedTicketHtml(
               <td style="padding: 6px 10px; text-transform: uppercase; font-weight: bold; color: #334155;">${p.role || deriveAgeCategory(p.dateOfBirth)}</td>
               <td style="padding: 6px 10px; color: #0F172A; text-transform: uppercase;"><strong>${formatPassengerName(p)}</strong></td>
               <td style="padding: 6px 10px;">${renderPassengerPnrsCell(p, flights)}</td>
+              <td style="padding: 6px 10px; color: #475569;">${p.specialAssistance ? p.specialAssistance : "—"}</td>
               <td style="padding: 6px 10px;">${renderPassengerTicketsCell(p, flights, idx)}</td>
               <td style="padding: 6px 10px; color: #475569;">91206076</td>
             </tr>

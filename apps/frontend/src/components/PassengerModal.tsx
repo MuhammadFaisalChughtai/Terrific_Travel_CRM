@@ -483,6 +483,7 @@ export default function PassengerModal({
   const [passportExpiryDate, setPassportExpiryDate] = useState("");
   const [passportIssuingCountry, setPassportIssuingCountry] = useState("");
   const [eticket, setEticket] = useState("");
+  const [specialAssistance, setSpecialAssistance] = useState("");
   const [airlineEtickets, setAirlineEtickets] = useState<Record<string, any>>({});
   const [role, setRole] = useState("Passenger");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -659,6 +660,7 @@ export default function PassengerModal({
         setPassportIssuingCountry(passengerToEdit.passportIssuingCountry || "");
         const rawEticket = passengerToEdit.eticket || passengerToEdit.ticketNo || "";
         setEticket(rawEticket);
+        setSpecialAssistance(passengerToEdit.specialAssistance || "");
         if (rawEticket && rawEticket.trim().startsWith("{") && rawEticket.trim().endsWith("}")) {
           try {
             const parsed = JSON.parse(rawEticket);
@@ -697,6 +699,7 @@ export default function PassengerModal({
         setPassportExpiryDate("");
         setPassportIssuingCountry("");
         setEticket("");
+        setSpecialAssistance("");
         setAirlineEtickets({});
         setRole("Passenger");
         setAddMode("link");
@@ -989,6 +992,7 @@ export default function PassengerModal({
           passportExpiryDate: passportExpiryDate || null,
           passportIssuingCountry: passportIssuingCountry || null,
           eticket: eticket || null,
+          specialAssistance: specialAssistance.trim() || null,
           role,
           collectPassport,
           collectAdditional,
@@ -1006,6 +1010,7 @@ export default function PassengerModal({
             lastName: lastName.trim(),
             email: email.trim(),
             eticket: eticket || null,
+            specialAssistance: specialAssistance.trim() || null,
             role,
             collectPassport,
             collectAdditional,
@@ -1032,6 +1037,7 @@ export default function PassengerModal({
             passportExpiryDate: passportExpiryDate || null,
             passportIssuingCountry: passportIssuingCountry || null,
             eticket: eticket || null,
+            specialAssistance: specialAssistance.trim() || null,
             role,
             collectPassport,
             collectAdditional,
@@ -1620,9 +1626,59 @@ export default function PassengerModal({
             </div>
           </div>
 
-          {/* Right Column (Documents trigger, scan trigger, self-fill link) */}
+          {/* Right Column (Special Assistance, Documents trigger, scan trigger, self-fill link) */}
           <div className="lg:col-span-5 space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
+              {/* Special Assistance */}
+              <div className="bg-secondary/5 rounded-xl border border-border/40 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className={sectionHeader}>
+                    Special Assistance
+                  </p>
+                  {specialAssistance.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setSpecialAssistance("")}
+                      className="text-[10px] font-bold text-rose-500 hover:text-rose-600"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. Wheelchair Steps & Wheelchair Ramp"
+                  value={specialAssistance}
+                  onChange={(e) => setSpecialAssistance(e.target.value)}
+                  className={inp}
+                />
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {[
+                    "Wheelchair Steps & Wheelchair Ramp",
+                    "Wheelchair Ramp (WCHR)",
+                    "Wheelchair Steps (WCHS)",
+                    "Wheelchair Cabin (WCHC)",
+                    "Meet & Assist",
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setSpecialAssistance(preset)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                        specialAssistance === preset
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-muted-foreground border-border/70 hover:text-foreground hover:border-primary/50"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Printed directly under Special Assistance on the Flight Ticket / Itinerary.
+                </p>
+              </div>
+
               {/* Documents to Collect */}
               <div className="bg-secondary/5 rounded-xl border border-border/40 p-4 space-y-2.5">
                 <p className={sectionHeader}>

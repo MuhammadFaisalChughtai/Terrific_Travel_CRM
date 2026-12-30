@@ -3704,6 +3704,14 @@ export default function BookingManager({
                               <div className="text-[10px] text-muted-foreground">
                                 {p.nationality || "—"}
                               </div>
+                              {p.specialAssistance && (
+                                <span
+                                  className="inline-flex items-center mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                                  title={`Special Assistance: ${p.specialAssistance}`}
+                                >
+                                  {p.specialAssistance}
+                                </span>
+                              )}
                             </td>
                             {/* Age */}
                             <td className="px-3 py-2">
