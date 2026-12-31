@@ -907,6 +907,97 @@ export class IssuanceService {
   }
 
   /**
+   * Idempotent startup sync: queues any existing FlightService with status 'ORDER_SENT'
+   * onto the Issuance Board (Flights -> TO DO) if no IssuanceTicket (active or issued)
+   * exists yet for that booking + PNR / flight segment.
+   */
+  async syncPendingFlightOrdersToBoard(): Promise<number> {
+    const bookingsWithSentOrders = await prisma.booking.findMany({
+      where: {
+        status: { not: 'CANCELLED' },
+        flightServices: {
+          some: { status: 'ORDER_SENT' },
+        },
+      },
+      include: {
+        passengers: true,
+        flightServices: {
+          where: { status: 'ORDER_SENT' },
+          orderBy: { date: 'asc' },
+        },
+      },
+    });
+
+    if (bookingsWithSentOrders.length === 0) return 0;
+
+    // Fallback userId in case a legacy booking has no createdById / userId
+    let fallbackUserId: string | null = null;
+    const getFallbackUserId = async () => {
+      if (fallbackUserId) return fallbackUserId;
+      const admin = await prisma.user.findFirst({ select: { id: true }, orderBy: { createdAt: 'asc' } });
+      fallbackUserId = admin?.id || null;
+      return fallbackUserId;
+    };
+
+    let totalCreated = 0;
+
+    for (const booking of bookingsWithSentOrders) {
+      const sentFlights = booking.flightServices || [];
+      if (sentFlights.length === 0) continue;
+
+      const userId = booking.createdById || booking.userId || (await getFallbackUserId());
+      if (!userId) continue;
+
+      // Group by PNR and only pass groups that have NO existing IssuanceTicket of any status
+      const pnrGroups = new Map<string, any[]>();
+      for (const fs of sentFlights) {
+        const rawPnr = (fs.pnr || fs.gdsPnr || fs.airlinePnr || '').trim().toUpperCase();
+        const key = rawPnr || `SEG_${fs.id}`;
+        if (!pnrGroups.has(key)) pnrGroups.set(key, []);
+        pnrGroups.get(key)!.push(fs);
+      }
+
+      const unqueuedFlights: any[] = [];
+      for (const [pnrKey, groupFlights] of pnrGroups.entries()) {
+        const groupFlightIds = groupFlights.map((f: any) => f.id);
+        const cleanPnr = pnrKey.startsWith('SEG_') ? undefined : pnrKey;
+
+        const existingAny = await prisma.issuanceTicket.findFirst({
+          where: {
+            bookingId: booking.id,
+            type: IssuanceType.FLIGHT,
+            OR: [
+              { serviceId: { in: groupFlightIds } },
+              ...(cleanPnr ? [{ pnrTicketNumber: { equals: cleanPnr, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+          select: { id: true },
+        });
+
+        if (!existingAny) {
+          unqueuedFlights.push(...groupFlights);
+        }
+      }
+
+      if (unqueuedFlights.length > 0) {
+        const created = await this.createFromTicketOrder({
+          booking,
+          flights: unqueuedFlights,
+          passengers: booking.passengers || [],
+          userId,
+          customNotes: 'Synced from previously sent flight ticket order (ORDER_SENT)',
+        });
+        totalCreated += created.length;
+      }
+    }
+
+    if (totalCreated > 0) {
+      logger.info(`Synced ${totalCreated} existing ORDER_SENT flight ticket order(s) to the Issuance Board.`);
+    }
+    return totalCreated;
+  }
+
+  /**
    * Handle Kanban Drag-and-Drop Status Transitions
    */
   async updateStatus(

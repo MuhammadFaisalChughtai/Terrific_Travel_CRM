@@ -13,6 +13,7 @@ import { startMissingDetailsReminderCron } from './cron/missing-details-reminder
 import { startLeadFollowUpReminderCron } from './cron/lead-followup-reminder.cron';
 import { TERRIFIC_LOGO_BASE64 } from './assets/logo.constant';
 import { isCustomerTransaction } from './utils/booking-financials';
+import { issuanceService } from './services/issuance.service';
 
 async function bootstrap() {
   const app = express();
@@ -308,6 +309,13 @@ async function bootstrap() {
       }
     } catch (instReconcileErr) {
       logger.warn('Failed to reconcile installments with credit card charges:', instReconcileErr);
+    }
+
+    // Backfill any existing ORDER_SENT flight ticket orders onto the Issuance Board (idempotent)
+    try {
+      await issuanceService.syncPendingFlightOrdersToBoard();
+    } catch (issuanceSyncErr) {
+      logger.warn('Failed to sync existing ORDER_SENT flight orders to Issuance Board:', issuanceSyncErr);
     }
   } catch (err) {
     logger.error('Failed to connect to database:', err);
