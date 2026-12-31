@@ -563,6 +563,7 @@ export default function BookingManager({
       setTicketOrderNotes("");
       setTicketOrderGdsText("");
       queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
+      queryClient.invalidateQueries({ queryKey: ["issuance-tickets"] });
     } catch (err: any) {
       toast.error(
         err?.response?.data?.message || "Failed to send ticket order email.",

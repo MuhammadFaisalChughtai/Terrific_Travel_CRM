@@ -8,6 +8,7 @@ import { minioService } from './minio.service';
 import { vendorsService } from './vendors.service';
 import { auditLogService } from './audit.service';
 import { agentMarginService } from './agent-margin.service';
+import { issuanceService } from './issuance.service';
 import { isCustomerTransaction } from '../utils/booking-financials';
 import { sortFlightsChronologically, parseFlightTimeMinutes } from '../utils/flight-sorting';
 import { classifyBooking } from '../utils/booking-classifier';
@@ -2608,6 +2609,22 @@ export class BookingsService {
       await rabbitMQService.publish('booking.updated', {
         bookingId: booking.id,
       });
+    }
+
+    // Automatically queue flight card(s) on the Issuance Board (Flights -> TO DO)
+    try {
+      const creatorId = actorUser?.id || booking.createdById || booking.userId;
+      if (creatorId) {
+        await issuanceService.createFromTicketOrder({
+          booking,
+          flights: flightsToSend,
+          passengers,
+          userId: creatorId,
+          customNotes: options.customNotes,
+        });
+      }
+    } catch (issuanceErr) {
+      logger.error(`Failed to auto-create Issuance Board flight ticket for booking ${booking.bookingReference}:`, issuanceErr);
     }
 
     // Write structured audit log

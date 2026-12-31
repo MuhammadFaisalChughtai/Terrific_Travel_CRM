@@ -300,13 +300,18 @@ export class IssuanceService {
 
         if (flight) {
           liveAirline = (flight.flightNo ? flight.flightNo.substring(0, 2) : liveAirline);
-          liveFlightNumbers = flight.flightNo || liveFlightNumbers;
-          if (flight.departedFrom && flight.arrivedAt) {
+          liveFlightNumbers =
+            t.flightNumbers && t.flightNumbers.includes(',')
+              ? t.flightNumbers
+              : (flight.flightNo || liveFlightNumbers);
+          if (t.routing && t.routing.split('->').length > 2) {
+            liveRouting = t.routing;
+          } else if (flight.departedFrom && flight.arrivedAt) {
             liveRouting = `${flight.departedFrom} -> ${flight.arrivedAt}`;
           }
           livePnrTicketNumber = flight.pnr || flight.gdsPnr || flight.airlinePnr || livePnrTicketNumber;
           liveTravelStartDate = flight.date || liveTravelStartDate;
-          if (flight.price !== null && flight.price !== undefined) {
+          if (!t.totalCost && flight.price !== null && flight.price !== undefined) {
             liveTotalCost = Number(flight.price);
           }
           liveCurrency = flight.currency || liveCurrency || 'GBP';
@@ -751,6 +756,154 @@ export class IssuanceService {
     );
 
     return ticket;
+  }
+
+  /**
+   * Automatically creates FLIGHT Issuance Board card(s) in TO_DO when an agent
+   * dispatches a flight ticket order via email (1 card per PNR group, deduplicated).
+   */
+  async createFromTicketOrder(params: {
+    booking: any;
+    flights: any[];
+    passengers: any[];
+    userId: string;
+    customNotes?: string;
+  }) {
+    const { booking, flights, passengers, userId, customNotes } = params;
+    if (!booking || !flights || flights.length === 0) return [];
+
+    const leadPassenger =
+      passengers.find((p: any) => p.role === 'Leader') ||
+      passengers[0] ||
+      booking.passengers?.find((p: any) => p.role === 'Leader') ||
+      booking.passengers?.[0];
+
+    const guestName = leadPassenger
+      ? `${leadPassenger.title ? leadPassenger.title + ' ' : ''}${leadPassenger.firstName || ''} ${leadPassenger.lastName || ''}`.trim()
+      : 'Valued Guest';
+
+    // Group dispatched flight segments by PNR so each PNR gets 1 clean card on the board
+    const pnrGroups = new Map<string, any[]>();
+    for (const fs of flights) {
+      const rawPnr = (fs.pnr || fs.gdsPnr || fs.airlinePnr || '').trim().toUpperCase();
+      const key = rawPnr || `SEG_${fs.id}`;
+      if (!pnrGroups.has(key)) pnrGroups.set(key, []);
+      pnrGroups.get(key)!.push(fs);
+    }
+
+    const extractAirportCode = (str?: string | null) => {
+      if (!str) return '';
+      const m = str.match(/\(([A-Z]{3})\)/i);
+      if (m) return m[1].toUpperCase();
+      return str.trim();
+    };
+
+    const createdTickets: any[] = [];
+
+    for (const [pnrKey, groupFlights] of pnrGroups.entries()) {
+      const firstFlight = groupFlights[0];
+      const lastFlight = groupFlights[groupFlights.length - 1];
+      const groupFlightIds = groupFlights.map((f: any) => f.id);
+      const cleanPnr = pnrKey.startsWith('SEG_') ? undefined : pnrKey;
+
+      // Avoid creating a duplicate active card for the same booking + PNR / flight segment
+      const existingActive = await prisma.issuanceTicket.findFirst({
+        where: {
+          bookingId: booking.id,
+          type: IssuanceType.FLIGHT,
+          status: { in: [IssuanceStatus.TO_DO, IssuanceStatus.PENDING, IssuanceStatus.ON_HOLD] },
+          OR: [
+            { serviceId: { in: groupFlightIds } },
+            ...(cleanPnr ? [{ pnrTicketNumber: { equals: cleanPnr, mode: 'insensitive' as const } }] : []),
+          ],
+        },
+        select: { id: true, ticketNumber: true, status: true },
+      });
+
+      if (existingActive) {
+        logger.info(
+          `Issuance ticket ${existingActive.ticketNumber} already active (${existingActive.status}) for booking ${booking.bookingReference} PNR ${cleanPnr || firstFlight.id}; skipping duplicate.`
+        );
+        continue;
+      }
+
+      const flightNumbers = groupFlights
+        .map((f: any) => (f.flightNo || '').trim())
+        .filter(Boolean)
+        .join(', ');
+
+      const routeParts: string[] = [];
+      groupFlights.forEach((f: any, idx: number) => {
+        const dep = extractAirportCode(f.departedFrom);
+        const arr = extractAirportCode(f.arrivedAt);
+        if (idx === 0 && dep) routeParts.push(dep);
+        else if (dep && routeParts[routeParts.length - 1] !== dep) routeParts.push(dep);
+        if (arr) routeParts.push(arr);
+      });
+      const routing =
+        routeParts.length >= 2
+          ? routeParts.join(' -> ')
+          : `${firstFlight.departedFrom || ''} -> ${firstFlight.arrivedAt || ''}`.trim();
+
+      const totalGroupCost = groupFlights.reduce((sum: number, f: any) => sum + (Number(f.price) || 0), 0);
+
+      const ticketData: any = {
+        type: IssuanceType.FLIGHT,
+        status: IssuanceStatus.TO_DO,
+        paymentStatus: booking.paymentStatus || 'PENDING',
+        leadGuestName: guestName,
+        guestEmail: leadPassenger?.email || undefined,
+        guestPhone: leadPassenger?.phoneNumber || undefined,
+        airline: (firstFlight.flightNo || '').trim().substring(0, 2).toUpperCase() || 'Flight Partner',
+        flightNumbers: flightNumbers || firstFlight.flightNo || undefined,
+        routing,
+        pnrTicketNumber: cleanPnr || undefined,
+        travelStartDate: firstFlight.date ? new Date(firstFlight.date) : (booking.departureDate || new Date()),
+        travelEndDate: groupFlights.length > 1 && lastFlight.date ? new Date(lastFlight.date) : undefined,
+        totalCost: Math.round(totalGroupCost * 100) / 100,
+        currency: firstFlight.currency || 'GBP',
+        bookingId: booking.id,
+        bookingReference: booking.bookingReference,
+        serviceId: firstFlight.id,
+        createdById: userId,
+        notes: customNotes?.trim() || `Ticket order sent via email (${groupFlights.length} segment${groupFlights.length === 1 ? '' : 's'})`,
+      };
+
+      let ticket: any = null;
+      let attempts = 0;
+      while (attempts < 5) {
+        try {
+          ticketData.ticketNumber = await this.generateUniqueTicketNumber();
+          ticket = await prisma.issuanceTicket.create({
+            data: ticketData,
+          });
+          break;
+        } catch (err: any) {
+          if (err.code === 'P2002' && (err.meta?.target?.includes('ticketNumber') || String(err.message).includes('ticketNumber'))) {
+            attempts++;
+            if (attempts >= 5) throw err;
+            await new Promise((res) => setTimeout(res, 50));
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (ticket) {
+        await prisma.issuanceTicketAuditLog.create({
+          data: {
+            ticketId: ticket.id,
+            userId,
+            toStatus: IssuanceStatus.TO_DO,
+            action: 'CREATED_FROM_TICKET_ORDER_EMAIL',
+            notes: `Automatically queued on Issuance Board when Ticket Order email was sent for Booking ${booking.bookingReference}${cleanPnr ? ` (PNR: ${cleanPnr})` : ''}.`,
+          },
+        });
+        createdTickets.push(ticket);
+      }
+    }
+
+    return createdTickets;
   }
 
   /**
