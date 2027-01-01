@@ -234,34 +234,86 @@ export class DashboardService {
   }
 
   async getStatsByPeriod(
-    period: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'all',
-    filter?: DashboardFilter | string
+    period: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom' | 'all',
+    filter?: DashboardFilter | string,
+    dateOptions?: {
+      date?: string;
+      month?: string;
+      year?: string;
+      quarter?: string;
+      startDate?: string;
+      endDate?: string;
+    }
   ) {
     const { isAgent, agentWhereClause } = parseFilter(filter);
     const now = new Date();
     let startDate: Date | undefined;
     let endDate: Date | undefined = new Date(now);
 
+    const parseYMD = (val?: string): { y: number; m: number; d: number } | null => {
+      if (!val) return null;
+      const m = val.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      return { y: Number(m[1]), m: Number(m[2]) - 1, d: Number(m[3]) };
+    };
+
+    const parseYM = (val?: string): { y: number; m: number } | null => {
+      if (!val) return null;
+      const m = val.trim().match(/^(\d{4})-(\d{2})$/);
+      if (!m) return null;
+      return { y: Number(m[1]), m: Number(m[2]) - 1 };
+    };
+
     if (period === 'daily') {
-      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      const parsed = parseYMD(dateOptions?.date);
+      const y = parsed ? parsed.y : now.getFullYear();
+      const m = parsed ? parsed.m : now.getMonth();
+      const d = parsed ? parsed.d : now.getDate();
+      startDate = new Date(y, m, d, 0, 0, 0, 0);
+      endDate = new Date(y, m, d, 23, 59, 59, 999);
     } else if (period === 'weekly') {
-      const day = now.getDay();
-      const diff = now.getDate() - day + (day === 0 ? -6 : 1); // Monday
-      startDate = new Date(now);
+      const parsed = parseYMD(dateOptions?.date);
+      const anchor = parsed ? new Date(parsed.y, parsed.m, parsed.d) : new Date(now);
+      const day = anchor.getDay();
+      const diff = anchor.getDate() - day + (day === 0 ? -6 : 1); // Monday
+      startDate = new Date(anchor);
       startDate.setDate(diff);
       startDate.setHours(0, 0, 0, 0);
-      endDate = new Date();
+      endDate = new Date(startDate);
+      endDate.setDate(startDate.getDate() + 6);
+      endDate.setHours(23, 59, 59, 999);
     } else if (period === 'monthly') {
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+      const parsed = parseYM(dateOptions?.month);
+      const y = parsed ? parsed.y : (dateOptions?.year ? Number(dateOptions.year) : now.getFullYear());
+      const m = parsed ? parsed.m : now.getMonth();
+      startDate = new Date(y, m, 1, 0, 0, 0, 0);
+      endDate = new Date(y, m + 1, 0, 23, 59, 59, 999);
     } else if (period === 'quarterly') {
-      const quarter = Math.floor(now.getMonth() / 3);
-      startDate = new Date(now.getFullYear(), quarter * 3, 1);
-      endDate = new Date(now.getFullYear(), quarter * 3 + 3, 0, 23, 59, 59, 999);
+      const y = dateOptions?.year && /^\d{4}$/.test(dateOptions.year)
+        ? Number(dateOptions.year)
+        : now.getFullYear();
+      const qNum = dateOptions?.quarter && /^[1-4]$/.test(dateOptions.quarter)
+        ? Number(dateOptions.quarter) - 1
+        : Math.floor(now.getMonth() / 3);
+      startDate = new Date(y, qNum * 3, 1, 0, 0, 0, 0);
+      endDate = new Date(y, qNum * 3 + 3, 0, 23, 59, 59, 999);
     } else if (period === 'yearly') {
-      startDate = new Date(now.getFullYear(), 0, 1);
-      endDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+      const y = dateOptions?.year && /^\d{4}$/.test(dateOptions.year)
+        ? Number(dateOptions.year)
+        : now.getFullYear();
+      startDate = new Date(y, 0, 1, 0, 0, 0, 0);
+      endDate = new Date(y, 11, 31, 23, 59, 59, 999);
+    } else if (period === 'custom') {
+      const parsedStart = parseYMD(dateOptions?.startDate);
+      const parsedEnd = parseYMD(dateOptions?.endDate);
+      if (parsedStart) {
+        startDate = new Date(parsedStart.y, parsedStart.m, parsedStart.d, 0, 0, 0, 0);
+      }
+      if (parsedEnd) {
+        endDate = new Date(parsedEnd.y, parsedEnd.m, parsedEnd.d, 23, 59, 59, 999);
+      } else if (parsedStart) {
+        endDate = new Date(parsedStart.y, parsedStart.m, parsedStart.d, 23, 59, 59, 999);
+      }
     }
     // 'all' => no date filter
 

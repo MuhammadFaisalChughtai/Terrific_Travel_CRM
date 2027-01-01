@@ -21,6 +21,9 @@ import {
   ExternalLink,
   Eye,
   Search,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
 } from "lucide-react";
 import {
   AreaChart,
@@ -39,7 +42,14 @@ import { useMemo, useState } from "react";
 
 type ChartPeriod = "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
 type KpiPeriod = "monthly" | "quarterly" | "yearly" | "all";
-type AgentPeriod = "daily" | "weekly" | "monthly" | "yearly" | "all";
+type AgentPeriod =
+  | "daily"
+  | "weekly"
+  | "monthly"
+  | "quarterly"
+  | "yearly"
+  | "custom"
+  | "all";
 type CategoryPeriod =
   | "daily"
   | "weekly"
@@ -48,11 +58,50 @@ type CategoryPeriod =
   | "yearly"
   | "all";
 
+function toYMD(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function toYM(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function getWeekRangeLabel(ymd: string): string {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const anchor = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+  const day = anchor.getDay();
+  const diff = anchor.getDate() - day + (day === 0 ? -6 : 1);
+  const start = new Date(anchor);
+  start.setDate(diff);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const fmt = (dt: Date) =>
+    dt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
 export default function Dashboard() {
   const queryClient = useQueryClient();
+  const todayDate = useMemo(() => new Date(), []);
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>("daily");
   const [kpiPeriod, setKpiPeriod] = useState<KpiPeriod>("all");
   const [agentPeriod, setAgentPeriod] = useState<AgentPeriod>("all");
+  const [agentDate, setAgentDate] = useState<string>(() => toYMD(new Date()));
+  const [agentMonth, setAgentMonth] = useState<string>(() => toYM(new Date()));
+  const [agentYear, setAgentYear] = useState<number>(() => new Date().getFullYear());
+  const [agentQuarter, setAgentQuarter] = useState<number>(
+    () => Math.floor(new Date().getMonth() / 3) + 1,
+  );
+  const [agentStartDate, setAgentStartDate] = useState<string>(() => {
+    const d = new Date();
+    return toYMD(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+  });
+  const [agentEndDate, setAgentEndDate] = useState<string>(() => toYMD(new Date()));
   const [categoryPeriod, setCategoryPeriod] = useState<CategoryPeriod>("all");
   const [isPendingModalOpen, setIsPendingModalOpen] = useState(false);
   const [pendingPeriod, setPendingPeriod] = useState<string>("all");
@@ -106,12 +155,36 @@ export default function Dashboard() {
     },
   });
 
-  // Fetch agent performance stats
+  // Fetch agent performance stats with full historical date filters
   const { data: agentStatsData, isLoading: agentStatsLoading } = useQuery({
-    queryKey: ["dashboard-stats-by-period", agentPeriod],
+    queryKey: [
+      "dashboard-stats-by-period",
+      "agent-performance",
+      agentPeriod,
+      agentDate,
+      agentMonth,
+      agentYear,
+      agentQuarter,
+      agentStartDate,
+      agentEndDate,
+    ],
     queryFn: async () => {
+      const params = new URLSearchParams({ period: agentPeriod });
+      if (agentPeriod === "daily" || agentPeriod === "weekly") {
+        if (agentDate) params.set("date", agentDate);
+      } else if (agentPeriod === "monthly") {
+        if (agentMonth) params.set("month", agentMonth);
+      } else if (agentPeriod === "quarterly") {
+        params.set("year", String(agentYear));
+        params.set("quarter", String(agentQuarter));
+      } else if (agentPeriod === "yearly") {
+        params.set("year", String(agentYear));
+      } else if (agentPeriod === "custom") {
+        if (agentStartDate) params.set("startDate", agentStartDate);
+        if (agentEndDate) params.set("endDate", agentEndDate);
+      }
       const res = await apiClient.get(
-        `/dashboard/stats-by-period?period=${agentPeriod}`,
+        `/dashboard/stats-by-period?${params.toString()}`,
       );
       return res.data.data;
     },
@@ -318,8 +391,11 @@ export default function Dashboard() {
   ];
 
   const sortedAgents = useMemo(() => {
-    const performanceData =
-      agentStatsData?.agentPerformance || stats.agentPerformance || [];
+    const performanceData = agentStatsData
+      ? agentStatsData.agentPerformance || []
+      : agentPeriod === "all"
+        ? stats.agentPerformance || []
+        : [];
     return [...performanceData]
       .filter((a: any) => {
         if (a.isActive === false) return false;
@@ -329,7 +405,7 @@ export default function Dashboard() {
       .sort(
         (a, b) => b.bookingsCount - a.bookingsCount || b.profit - a.profit,
       );
-  }, [agentStatsData?.agentPerformance, stats.agentPerformance]);
+  }, [agentStatsData, agentPeriod, stats.agentPerformance]);
 
   const topAgents = useMemo(() => {
     if (sortedAgents.length === 0) return [];
@@ -705,38 +781,366 @@ export default function Dashboard() {
       </div>
 
       {/* Agent Performance Section */}
-      {true && (
+      {true && (() => {
+        const currentYear = todayDate.getFullYear();
+        const yearOptions = Array.from({ length: 6 }, (_, i) => currentYear - i);
+        const totalAgentBookings = sortedAgents.reduce(
+          (sum: number, a: any) => sum + (Number(a.bookingsCount) || 0),
+          0,
+        );
+
+        const shiftDay = (deltaDays: number) => {
+          const m = agentDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+          base.setDate(base.getDate() + deltaDays);
+          setAgentDate(toYMD(base));
+        };
+
+        const shiftMonth = (deltaMonths: number) => {
+          const m = agentMonth.match(/^(\d{4})-(\d{2})$/);
+          const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : new Date();
+          base.setMonth(base.getMonth() + deltaMonths);
+          setAgentMonth(toYM(base));
+        };
+
+        const agentPeriodLabel = (() => {
+          if (agentPeriod === "all") return "All Time";
+          if (agentPeriod === "daily") {
+            const m = agentDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m) {
+              const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+              return d.toLocaleDateString("en-GB", {
+                weekday: "short",
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              });
+            }
+            return agentDate;
+          }
+          if (agentPeriod === "weekly") {
+            return `Week: ${getWeekRangeLabel(agentDate)}`;
+          }
+          if (agentPeriod === "monthly") {
+            const m = agentMonth.match(/^(\d{4})-(\d{2})$/);
+            if (m) {
+              const d = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+              return d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+            }
+            return agentMonth;
+          }
+          if (agentPeriod === "quarterly") {
+            return `Q${agentQuarter} ${agentYear}`;
+          }
+          if (agentPeriod === "yearly") {
+            return `Year ${agentYear}`;
+          }
+          if (agentPeriod === "custom") {
+            return `${agentStartDate || "..."} → ${agentEndDate || "..."}`;
+          }
+          return agentPeriod;
+        })();
+
+        const periodTabs: { id: AgentPeriod; label: string }[] = [
+          { id: "daily", label: "Day-wise" },
+          { id: "weekly", label: "Week-wise" },
+          { id: "monthly", label: "Month-wise" },
+          { id: "quarterly", label: "Quarterly" },
+          { id: "yearly", label: "Year-wise" },
+          { id: "custom", label: "Custom Range" },
+          { id: "all", label: "All Time" },
+        ];
+
+        return (
         <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Agent Performance (Based on Number of Bookings)
             </h4>
-            <div className="flex bg-secondary/50 p-0.5 rounded-lg border border-border self-start sm:self-center">
-              {(["daily", "weekly", "monthly", "yearly", "all"] as const).map(
-                (p) => (
-                  <button
-                    key={p}
-                    onClick={() => setAgentPeriod(p)}
-                    className={`px-3 py-1 rounded-md text-[10px] font-semibold capitalize transition-all ${
-                      agentPeriod === p
-                        ? "bg-card text-foreground shadow-sm border border-border/40"
-                        : "text-muted-foreground hover:text-foreground border border-transparent"
-                    }`}
-                  >
-                    {p === "all" ? "All Time" : p}
-                  </button>
-                ),
-              )}
+            <div className="flex flex-wrap bg-secondary/50 p-0.5 rounded-lg border border-border self-start lg:self-center gap-0.5">
+              {periodTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAgentPeriod(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-all cursor-pointer ${
+                    agentPeriod === tab.id
+                      ? "bg-card text-foreground shadow-sm border border-border/40"
+                      : "text-muted-foreground hover:text-foreground border border-transparent"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
+          {/* Historical Date / Month / Quarter / Year / Custom Range Picker Bar */}
+          {agentPeriod !== "all" && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-card border border-border/80 rounded-xl shadow-2xs text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Calendar size={14} className="text-primary shrink-0" />
+
+                {agentPeriod === "daily" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => shiftDay(-1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Previous Day"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <input
+                      type="date"
+                      value={agentDate}
+                      onChange={(e) => setAgentDate(e.target.value)}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => shiftDay(1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Next Day"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentDate(toYMD(new Date()))}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const y = new Date();
+                        y.setDate(y.getDate() - 1);
+                        setAgentDate(toYMD(y));
+                      }}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      Yesterday
+                    </button>
+                  </>
+                )}
+
+                {agentPeriod === "weekly" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => shiftDay(-7)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Previous Week"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <input
+                      type="date"
+                      value={agentDate}
+                      onChange={(e) => setAgentDate(e.target.value)}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      title="Pick any day inside the desired week"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => shiftDay(7)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Next Week"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      ({getWeekRangeLabel(agentDate)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAgentDate(toYMD(new Date()))}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      This Week
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const w = new Date();
+                        w.setDate(w.getDate() - 7);
+                        setAgentDate(toYMD(w));
+                      }}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      Last Week
+                    </button>
+                  </>
+                )}
+
+                {agentPeriod === "monthly" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => shiftMonth(-1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Previous Month"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <input
+                      type="month"
+                      value={agentMonth}
+                      onChange={(e) => setAgentMonth(e.target.value)}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => shiftMonth(1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Next Month"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentMonth(toYM(new Date()))}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      This Month
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lm = new Date();
+                        lm.setMonth(lm.getMonth() - 1);
+                        setAgentMonth(toYM(lm));
+                      }}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 cursor-pointer"
+                    >
+                      Last Month
+                    </button>
+                  </>
+                )}
+
+                {agentPeriod === "quarterly" && (
+                  <>
+                    <select
+                      value={agentYear}
+                      onChange={(e) => setAgentYear(Number(e.target.value))}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {yearOptions.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4].map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => setAgentQuarter(q)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
+                            agentQuarter === q
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                          }`}
+                        >
+                          Q{q}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {agentPeriod === "yearly" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAgentYear((y) => y - 1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Previous Year"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <select
+                      value={agentYear}
+                      onChange={(e) => setAgentYear(Number(e.target.value))}
+                      className="bg-background border border-border rounded-lg px-3 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {yearOptions.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setAgentYear((y) => y + 1)}
+                      className="p-1 rounded-md bg-secondary/60 hover:bg-secondary text-foreground transition-colors cursor-pointer"
+                      title="Next Year"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentYear(currentYear)}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-secondary/50 hover:bg-secondary text-foreground border border-border/60 cursor-pointer"
+                    >
+                      This Year ({currentYear})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentYear(currentYear - 1)}
+                      className="px-2 py-1 rounded-md text-[10px] font-bold bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 cursor-pointer"
+                    >
+                      Last Year ({currentYear - 1})
+                    </button>
+                  </>
+                )}
+
+                {agentPeriod === "custom" && (
+                  <>
+                    <span className="text-[11px] font-bold text-muted-foreground">From:</span>
+                    <input
+                      type="date"
+                      value={agentStartDate}
+                      onChange={(e) => setAgentStartDate(e.target.value)}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <span className="text-[11px] font-bold text-muted-foreground">To:</span>
+                    <input
+                      type="date"
+                      value={agentEndDate}
+                      onChange={(e) => setAgentEndDate(e.target.value)}
+                      className="bg-background border border-border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </>
+                )}
+              </div>
+
+              <div className="text-[11px] font-bold text-muted-foreground">
+                Showing: <span className="text-foreground">{agentPeriodLabel}</span>
+                {" · "}
+                <span className="text-primary">{totalAgentBookings} booking(s)</span>
+              </div>
+            </div>
+          )}
+
           {/* Bookings by Agent Vertical Bar Chart */}
-          {sortedAgents.length > 0 && (
+          {agentStatsLoading ? (
+            <div className="bg-card border border-border/80 rounded-xl p-10 shadow-sm text-center text-xs text-muted-foreground">
+              Loading agent performance for {agentPeriodLabel}...
+            </div>
+          ) : sortedAgents.length > 0 ? (
             <div className="bg-card border border-border/80 rounded-xl p-4 shadow-sm">
-              <h5 className="text-[11px] font-bold text-foreground mb-3 flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                Bookings by Agent – Selected Period (
-                {agentPeriod === "all" ? "All Time" : agentPeriod})
+              <h5 className="text-[11px] font-bold text-foreground mb-3 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                  Bookings by Agent – {agentPeriodLabel}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                  Total: {totalAgentBookings} booking(s)
+                </span>
               </h5>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
@@ -784,6 +1188,10 @@ export default function Dashboard() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+            </div>
+          ) : (
+            <div className="bg-card border border-dashed border-border rounded-xl p-8 text-center text-xs text-muted-foreground">
+              No agent bookings recorded for <strong className="text-foreground">{agentPeriodLabel}</strong>.
             </div>
           )}
 
@@ -882,7 +1290,8 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Customer Pending Bookings Modal (Admin only) */}
       {isAdmin && (

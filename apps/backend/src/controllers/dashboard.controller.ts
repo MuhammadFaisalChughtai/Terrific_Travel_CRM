@@ -102,18 +102,31 @@ export const getStatsByPeriod = asyncHandler(async (req: Request, res: Response)
   const { isAgent, agentId, userId } = await resolveUserFilter(user);
 
   const rawPeriod = req.query.period as string;
-  const validPeriods = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'all'] as const;
+  const validPeriods = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom', 'all'] as const;
   type Period = typeof validPeriods[number];
 
   const period: Period = validPeriods.includes(rawPeriod as Period)
     ? (rawPeriod as Period)
     : 'all';
 
-  const result = await dashboardService.getStatsByPeriod(period, {
-    isAgent,
-    agentId,
-    userId,
-  });
+  const dateOptions = {
+    date: typeof req.query.date === 'string' ? req.query.date : undefined,
+    month: typeof req.query.month === 'string' ? req.query.month : undefined,
+    year: typeof req.query.year === 'string' ? req.query.year : undefined,
+    quarter: typeof req.query.quarter === 'string' ? req.query.quarter : undefined,
+    startDate: typeof req.query.startDate === 'string' ? req.query.startDate : undefined,
+    endDate: typeof req.query.endDate === 'string' ? req.query.endDate : undefined,
+  };
+
+  const result = await dashboardService.getStatsByPeriod(
+    period,
+    {
+      isAgent,
+      agentId,
+      userId,
+    },
+    dateOptions,
+  );
   res.status(200).json({
     success: true,
     data: result,
