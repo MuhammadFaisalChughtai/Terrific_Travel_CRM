@@ -150,7 +150,6 @@ export class SalesTargetsService {
   ): Promise<Map<string, { bookingsCount: number; totalProfit: number }>> {
     const where: any = {
       status: { not: 'CANCELLED' },
-      agentId: agentIds && agentIds.length > 0 ? { in: agentIds } : { not: null },
       OR: [
         { bookingDate: { gte: start, lte: end } },
         { bookingDate: null, createdAt: { gte: start, lte: end } },
@@ -161,6 +160,9 @@ export class SalesTargetsService {
       where,
       include: {
         agent: { include: { slabs: { orderBy: { minSales: 'asc' } } } },
+        createdBy: { select: { agentId: true } },
+        assignedTo: { select: { agentId: true } },
+        user: { select: { agentId: true } },
         accommodations: true,
         flightServices: true,
         transportServices: true,
@@ -171,15 +173,24 @@ export class SalesTargetsService {
       },
     });
 
+    const allowedSet = agentIds && agentIds.length > 0 ? new Set(agentIds) : null;
     const map = new Map<string, { bookingsCount: number; totalProfit: number }>();
 
     for (const b of bookings) {
-      if (!b.agentId) continue;
+      const effectiveAgentId =
+        b.agentId ||
+        (b as any).assignedTo?.agentId ||
+        (b as any).createdBy?.agentId ||
+        (b as any).user?.agentId ||
+        null;
+      if (!effectiveAgentId) continue;
+      if (allowedSet && !allowedSet.has(effectiveAgentId)) continue;
+
       const fin = calculateBookingFinancials(b);
-      const curr = map.get(b.agentId) || { bookingsCount: 0, totalProfit: 0 };
+      const curr = map.get(effectiveAgentId) || { bookingsCount: 0, totalProfit: 0 };
       curr.bookingsCount += 1;
       curr.totalProfit = Math.round((curr.totalProfit + (fin.netProfit || 0)) * 100) / 100;
-      map.set(b.agentId, curr);
+      map.set(effectiveAgentId, curr);
     }
 
     return map;
@@ -212,7 +223,7 @@ export class SalesTargetsService {
       metricsByWindow.set(wKey, await this.computeAgentMetrics(win.start, win.end));
     }
 
-    // Load team member lists for any TEAM targets
+    // Load active agents & team member lists for any TEAM targets
     const managerIds = Array.from(
       new Set(
         targets
@@ -221,12 +232,14 @@ export class SalesTargetsService {
       )
     );
     const teamMembersByManager = new Map<string, string[]>();
+    let allActiveAgentIds: string[] = [];
     if (managerIds.length > 0) {
-      const members = await prisma.agent.findMany({
-        where: { managerId: { in: managerIds } },
+      const allActive = await prisma.agent.findMany({
+        where: { OR: [{ jobStatus: 'Active' }, { jobStatus: 'ACTIVE' }] },
         select: { id: true, managerId: true },
       });
-      for (const m of members) {
+      allActiveAgentIds = allActive.map((a) => a.id);
+      for (const m of allActive) {
         if (!m.managerId) continue;
         const list = teamMembersByManager.get(m.managerId) || [];
         list.push(m.id);
@@ -247,11 +260,17 @@ export class SalesTargetsService {
       let allocatedProfit = 0;
 
       if (t.level === TargetLevel.TEAM && t.managerId) {
-        const teamIds = new Set<string>([
-          t.managerId,
-          ...(teamMembersByManager.get(t.managerId) || []),
-          ...((t.childTargets || []).map((c: any) => c.agentId).filter(Boolean)),
-        ]);
+        const assignedMembers = teamMembersByManager.get(t.managerId) || [];
+        const childAgentIds = (t.childTargets || []).map((c: any) => c.agentId).filter(Boolean);
+
+        // If specific team members or child targets exist, scope strictly to them + manager.
+        // If no team members have been explicitly mapped yet, include all active agents so
+        // the team target automatically reflects all bookings for the target month/week/day.
+        const teamIds =
+          assignedMembers.length > 0 || childAgentIds.length > 0
+            ? new Set<string>([t.managerId, ...assignedMembers, ...childAgentIds])
+            : new Set<string>([t.managerId, ...allActiveAgentIds]);
+
         for (const aid of teamIds) {
           const m = metricsMap.get(aid);
           if (m) {

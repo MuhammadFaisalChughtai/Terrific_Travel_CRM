@@ -367,6 +367,13 @@ export default function DashboardLayout() {
       permission: ["bookings:read", "bookings:read_own"],
     },
     {
+      name: "Sales Targets",
+      path: "/sales-targets",
+      icon: Target,
+      permission: ["targets:view_own", "targets:manage_team", "targets:manage_all"],
+      roles: ["Admin", "Manager", "Agent"],
+    },
+    {
       name: "Issuance Board",
       path: "/issuance",
       icon: Ticket,
@@ -455,13 +462,6 @@ export default function DashboardLayout() {
       path: "/payments",
       icon: DollarSign,
       permission: ["payments:read", "payments:approve", "bookings:read", "bookings:read_own"],
-    },
-    {
-      name: "Sales Targets",
-      path: "/sales-targets",
-      icon: Target,
-      permission: ["targets:view_own", "targets:manage_team", "targets:manage_all"],
-      roles: ["Admin", "Manager", "Agent"],
     },
     {
       name: "Attendance",
