@@ -538,52 +538,30 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Sales Targets & Awards Spotlight Bar */}
+      {/* Sales Targets & Awards Live Progress Tracker (Daily / Weekly / Monthly Bars) */}
       {(salesTargetSummary?.currentTargets?.daily ||
         salesTargetSummary?.currentTargets?.weekly ||
         salesTargetSummary?.currentTargets?.monthly ||
+        (salesTargetSummary?.trackingRows?.length || 0) > 0 ||
         (salesTargetSummary?.recentAwards?.length || 0) > 0) && (
-        <div className="p-3.5 bg-card border border-border rounded-xl shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
+        <div className="p-4 bg-card border border-border rounded-xl shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => navigate("/sales-targets")}
-              className="inline-flex items-center gap-1.5 font-black text-primary hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-foreground hover:text-primary cursor-pointer"
             >
-              <Target size={15} />
-              My Targets:
+              <Target size={15} className="text-primary" />
+              {salesTargetSummary?.canTrackAll
+                ? "Sales Target Tracker — All Managers & Agents (Daily / Weekly / Monthly)"
+                : salesTargetSummary?.canTrackTeam
+                  ? "Team Sales Target Tracker (Daily / Weekly / Monthly)"
+                  : "My Sales Targets Progress (Daily / Weekly / Monthly)"}
             </button>
-            {(["daily", "weekly", "monthly"] as const).map((k) => {
-              const t = salesTargetSummary?.currentTargets?.[k];
-              if (!t) return null;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => navigate("/sales-targets")}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
-                    t.isAchieved
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                      : "bg-secondary/50 text-foreground border-border"
-                  }`}
-                >
-                  <span className="uppercase text-[9.5px] opacity-75">{k}:</span>
-                  <span>
-                    {t.targetBookings > 0
-                      ? `${t.achievedBookings}/${t.targetBookings} bkgs`
-                      : `${formatCurrency(t.achievedProfit)}/${formatCurrency(t.targetProfit)}`}
-                  </span>
-                  <span className="text-[10px]">({t.overallPercent}%)</span>
-                </button>
-              );
-            })}
-          </div>
 
-          {salesTargetSummary?.recentAwards?.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <Trophy size={14} className="text-amber-500 shrink-0" />
-              {salesTargetSummary.recentAwards
-                .filter((a: any) =>
+            <div className="flex flex-wrap items-center gap-2">
+              {salesTargetSummary?.recentAwards
+                ?.filter((a: any) =>
                   ["AGENT_OF_DAY", "AGENT_OF_WEEK", "AGENT_OF_MONTH"].includes(a.awardType),
                 )
                 .slice(0, 3)
@@ -592,8 +570,9 @@ export default function Dashboard() {
                     key={a.id}
                     type="button"
                     onClick={() => navigate("/sales-targets")}
-                    className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-[10px] font-bold cursor-pointer"
                   >
+                    <Trophy size={11} className="text-amber-500" />
                     {a.awardType === "AGENT_OF_DAY"
                       ? "Agent of Day"
                       : a.awardType === "AGENT_OF_WEEK"
@@ -602,6 +581,164 @@ export default function Dashboard() {
                     : {a.agent?.name}
                   </button>
                 ))}
+              <button
+                type="button"
+                onClick={() => navigate("/sales-targets")}
+                className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+              >
+                Manage Targets →
+              </button>
+            </div>
+          </div>
+
+          {/* Personal Daily / Weekly / Monthly Progress Bar Cards (for Agents or anyone with own targets) */}
+          {(salesTargetSummary?.currentTargets?.daily ||
+            salesTargetSummary?.currentTargets?.weekly ||
+            salesTargetSummary?.currentTargets?.monthly) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {(["daily", "weekly", "monthly"] as const).map((k) => {
+                const t = salesTargetSummary?.currentTargets?.[k];
+                const pct = t ? Math.min(100, Math.max(0, t.overallPercent || 0)) : 0;
+                const barColor = !t
+                  ? "bg-muted"
+                  : t.isAchieved
+                    ? "bg-emerald-500"
+                    : pct >= 70
+                      ? "bg-amber-500"
+                      : "bg-rose-500";
+                return (
+                  <div
+                    key={k}
+                    onClick={() => navigate("/sales-targets")}
+                    className="p-3 rounded-xl bg-secondary/20 border border-border/70 hover:border-primary/40 transition-all cursor-pointer space-y-2"
+                  >
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-black uppercase tracking-wider text-muted-foreground">
+                        My {k} Target
+                      </span>
+                      {t ? (
+                        <span
+                          className={`font-black ${
+                            t.isAchieved
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : pct >= 70
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {t.overallPercent}%
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground italic">Not set</span>
+                      )}
+                    </div>
+                    <div className="w-full bg-secondary rounded-full h-2 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${barColor}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    {t && (
+                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-muted-foreground">
+                        <span>
+                          {t.targetBookings > 0
+                            ? `${t.achievedBookings} / ${t.targetBookings} bookings`
+                            : `${formatCurrency(t.achievedProfit)} / ${formatCurrency(t.targetProfit)}`}
+                        </span>
+                        <span className="font-mono text-[9.5px]">{t.periodKey}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Admin / Manager Live Tracking Matrix (All Managers & Agents — Daily, Weekly, Monthly Progress Bars) */}
+          {salesTargetSummary?.trackingRows?.length > 0 && (
+            <div className="overflow-x-auto border border-border/70 rounded-xl">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-secondary/30 border-b border-border text-[10px] font-black uppercase text-muted-foreground">
+                    <th className="py-2.5 px-3">Manager / Agent</th>
+                    <th className="py-2.5 px-3 min-w-[170px]">Daily Progress</th>
+                    <th className="py-2.5 px-3 min-w-[170px]">Weekly Progress</th>
+                    <th className="py-2.5 px-3 min-w-[170px]">Monthly Progress</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {salesTargetSummary.trackingRows.map((row: any) => {
+                    const renderBarCell = (cell: any) => {
+                      if (!cell) {
+                        return (
+                          <span className="text-[10px] text-muted-foreground italic">—</span>
+                        );
+                      }
+                      const clamped = Math.min(100, Math.max(0, cell.overallPercent || 0));
+                      const barCls = cell.isAchieved
+                        ? "bg-emerald-500"
+                        : clamped >= 70
+                          ? "bg-amber-500"
+                          : "bg-rose-500";
+                      return (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px] font-bold">
+                            <span className="text-foreground">
+                              {cell.targetBookings > 0
+                                ? `${cell.achievedBookings}/${cell.targetBookings} bkgs`
+                                : `${formatCurrency(cell.achievedProfit)}/${formatCurrency(cell.targetProfit)}`}
+                            </span>
+                            <span
+                              className={
+                                cell.isAchieved
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : clamped >= 70
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-rose-600 dark:text-rose-400"
+                              }
+                            >
+                              {cell.overallPercent}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-secondary/70 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${barCls}`}
+                              style={{ width: `${clamped}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <tr
+                        key={row.key}
+                        onClick={() => navigate("/sales-targets")}
+                        className={`hover:bg-secondary/20 cursor-pointer ${
+                          row.level === "TEAM" ? "bg-indigo-500/5" : ""
+                        }`}
+                      >
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-bold text-foreground flex items-center gap-1.5">
+                            {row.level === "TEAM" && (
+                              <span className="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                                TEAM
+                              </span>
+                            )}
+                            <span>{row.name}</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {row.managerName ? `Manager: ${row.managerName}` : row.designation}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">{renderBarCell(row.daily)}</td>
+                        <td className="py-2.5 px-3">{renderBarCell(row.weekly)}</td>
+                        <td className="py-2.5 px-3">{renderBarCell(row.monthly)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

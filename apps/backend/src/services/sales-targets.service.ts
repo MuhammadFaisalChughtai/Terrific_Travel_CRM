@@ -568,8 +568,104 @@ export class SalesTargetsService {
       take: 12,
     });
 
+    // Live Daily / Weekly / Monthly tracking matrix for Admins (all managers & agents) and Managers (own team)
+    const canManageAll = hasPerm(user, 'targets:manage_all');
+    const canManageTeam = hasPerm(user, 'targets:manage_team');
+    let trackingRows: any[] = [];
+
+    if (canManageAll || canManageTeam) {
+      let scopeWhere: any = {
+        OR: [
+          { periodType: TargetPeriodType.DAILY, periodKey: dailyKey },
+          { periodType: TargetPeriodType.WEEKLY, periodKey: weeklyKey },
+          { periodType: TargetPeriodType.MONTHLY, periodKey: monthlyKey },
+        ],
+      };
+
+      if (!canManageAll && canManageTeam && myAgentId) {
+        const teamMembers = await prisma.agent.findMany({
+          where: { managerId: myAgentId },
+          select: { id: true },
+        });
+        const teamIds = teamMembers.map((m) => m.id);
+        scopeWhere = {
+          AND: [
+            scopeWhere,
+            {
+              OR: [
+                { managerId: myAgentId },
+                { agentId: myAgentId },
+                ...(teamIds.length > 0 ? [{ agentId: { in: teamIds } }] : []),
+              ],
+            },
+          ],
+        };
+      }
+
+      const activePeriodTargets = await prisma.salesTarget.findMany({
+        where: scopeWhere,
+        include: {
+          agent: { select: { id: true, name: true, designation: true, managerId: true } },
+          manager: { select: { id: true, name: true, designation: true } },
+          childTargets: {
+            select: { id: true, agentId: true, targetBookings: true, targetProfit: true, status: true },
+          },
+        },
+      });
+
+      const enrichedAll = await this.enrichTargets(activePeriodTargets);
+
+      // Group into rows: one row per TEAM (Manager) and one row per AGENT
+      const rowMap = new Map<string, any>();
+      for (const t of enrichedAll) {
+        const isTeam = t.level === TargetLevel.TEAM;
+        const ownerId = isTeam ? t.managerId : t.agentId;
+        if (!ownerId) continue;
+        const key = `${t.level}_${ownerId}`;
+        if (!rowMap.has(key)) {
+          rowMap.set(key, {
+            key,
+            level: t.level,
+            ownerId,
+            name: isTeam
+              ? `${t.manager?.name || 'Manager'} (Team)`
+              : t.agent?.name || 'Agent',
+            designation: isTeam
+              ? 'Manager Team Target'
+              : t.agent?.designation || 'Sales Consultant',
+            managerName: !isTeam ? t.manager?.name || null : null,
+            daily: null,
+            weekly: null,
+            monthly: null,
+          });
+        }
+        const row = rowMap.get(key)!;
+        const compact = {
+          id: t.id,
+          periodKey: t.periodKey,
+          targetBookings: t.targetBookings,
+          achievedBookings: t.achievedBookings,
+          targetProfit: t.targetProfit,
+          achievedProfit: t.achievedProfit,
+          overallPercent: t.overallPercent,
+          isAchieved: t.isAchieved,
+          status: t.status,
+        };
+        if (t.periodType === TargetPeriodType.DAILY) row.daily = compact;
+        else if (t.periodType === TargetPeriodType.WEEKLY) row.weekly = compact;
+        else if (t.periodType === TargetPeriodType.MONTHLY) row.monthly = compact;
+      }
+
+      trackingRows = Array.from(rowMap.values()).sort((a, b) => {
+        if (a.level !== b.level) return a.level === 'TEAM' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    }
+
     return {
       myAgentId,
+      canTrackAll: canManageAll,
+      canTrackTeam: canManageAll || canManageTeam,
       currentPeriodKeys: { daily: dailyKey, weekly: weeklyKey, monthly: monthlyKey },
       currentTargets: {
         daily: myTargets.find((t) => t.periodType === TargetPeriodType.DAILY) || null,
@@ -578,6 +674,7 @@ export class SalesTargetsService {
       },
       pendingExplanations,
       recentAwards,
+      trackingRows,
     };
   }
 
