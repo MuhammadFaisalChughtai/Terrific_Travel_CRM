@@ -42,6 +42,7 @@ import {
   Coffee,
   BookMarked,
   AlertTriangle,
+  Target,
 } from "lucide-react";
 
 const NavbarClocks = React.memo(function NavbarClocks() {
@@ -454,6 +455,13 @@ export default function DashboardLayout() {
       path: "/payments",
       icon: DollarSign,
       permission: ["payments:read", "payments:approve", "bookings:read", "bookings:read_own"],
+    },
+    {
+      name: "Sales Targets",
+      path: "/sales-targets",
+      icon: Target,
+      permission: ["targets:view_own", "targets:manage_team", "targets:manage_all"],
+      roles: ["Admin", "Manager", "Agent"],
     },
     {
       name: "Attendance",

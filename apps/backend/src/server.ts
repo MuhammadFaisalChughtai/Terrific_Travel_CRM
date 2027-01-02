@@ -11,6 +11,7 @@ import { errorHandler } from './middleware/error.middleware';
 import { startAttendanceCron } from './cron/attendance.cron';
 import { startMissingDetailsReminderCron } from './cron/missing-details-reminder.cron';
 import { startLeadFollowUpReminderCron } from './cron/lead-followup-reminder.cron';
+import { startSalesTargetsCron } from './cron/sales-targets.cron';
 import { TERRIFIC_LOGO_BASE64 } from './assets/logo.constant';
 import { isCustomerTransaction } from './utils/booking-financials';
 import { issuanceService } from './services/issuance.service';
@@ -333,6 +334,7 @@ async function bootstrap() {
   startAttendanceCron();
   startMissingDetailsReminderCron();
   startLeadFollowUpReminderCron();
+  startSalesTargetsCron();
 
   app.listen(config.port, () => {
     logger.info(`Express server listening on port ${config.port}`);

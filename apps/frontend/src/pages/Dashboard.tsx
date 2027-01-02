@@ -24,6 +24,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Calendar,
+  Target,
+  Trophy,
 } from "lucide-react";
 import {
   AreaChart,
@@ -202,6 +204,16 @@ export default function Dashboard() {
       },
     },
   );
+
+  // Fetch sales targets & awards spotlight for logged-in user
+  const { data: salesTargetSummary } = useQuery({
+    queryKey: ["sales-targets", "my-summary"],
+    queryFn: async () => {
+      const res = await apiClient.get("/sales-targets/my-summary");
+      return res.data.data;
+    },
+    retry: false,
+  });
 
   // Fetch trends
   const { data: trendsData, isLoading: trendsLoading } = useQuery({
@@ -503,6 +515,97 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
+
+      {/* Missed Sales Target Explanation Alert Banner */}
+      {salesTargetSummary?.pendingExplanations?.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-start sm:items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+            <AlertCircle size={18} className="text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+            <div>
+              <strong>Action Required — Missed Sales Target Explanation:</strong>{" "}
+              You have{" "}
+              <strong>{salesTargetSummary.pendingExplanations.length}</strong>{" "}
+              missed target(s) awaiting your explanation of why the target was not achieved.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/sales-targets")}
+            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+          >
+            Submit Explanation →
+          </button>
+        </div>
+      )}
+
+      {/* Sales Targets & Awards Spotlight Bar */}
+      {(salesTargetSummary?.currentTargets?.daily ||
+        salesTargetSummary?.currentTargets?.weekly ||
+        salesTargetSummary?.currentTargets?.monthly ||
+        (salesTargetSummary?.recentAwards?.length || 0) > 0) && (
+        <div className="p-3.5 bg-card border border-border rounded-xl shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => navigate("/sales-targets")}
+              className="inline-flex items-center gap-1.5 font-black text-primary hover:underline cursor-pointer"
+            >
+              <Target size={15} />
+              My Targets:
+            </button>
+            {(["daily", "weekly", "monthly"] as const).map((k) => {
+              const t = salesTargetSummary?.currentTargets?.[k];
+              if (!t) return null;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => navigate("/sales-targets")}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                    t.isAchieved
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                      : "bg-secondary/50 text-foreground border-border"
+                  }`}
+                >
+                  <span className="uppercase text-[9.5px] opacity-75">{k}:</span>
+                  <span>
+                    {t.targetBookings > 0
+                      ? `${t.achievedBookings}/${t.targetBookings} bkgs`
+                      : `${formatCurrency(t.achievedProfit)}/${formatCurrency(t.targetProfit)}`}
+                  </span>
+                  <span className="text-[10px]">({t.overallPercent}%)</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {salesTargetSummary?.recentAwards?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <Trophy size={14} className="text-amber-500 shrink-0" />
+              {salesTargetSummary.recentAwards
+                .filter((a: any) =>
+                  ["AGENT_OF_DAY", "AGENT_OF_WEEK", "AGENT_OF_MONTH"].includes(a.awardType),
+                )
+                .slice(0, 3)
+                .map((a: any) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => navigate("/sales-targets")}
+                    className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 font-bold cursor-pointer"
+                  >
+                    {a.awardType === "AGENT_OF_DAY"
+                      ? "Agent of Day"
+                      : a.awardType === "AGENT_OF_WEEK"
+                        ? "Agent of Week"
+                        : "Agent of Month"}
+                    : {a.agent?.name}
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Primary KPI Grid */}
       <div

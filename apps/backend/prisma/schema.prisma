@@ -138,6 +138,8 @@ model User {
   createdRefundRequests            RefundRequest[]                    @relation("CreatedRefundRequests")
   approvedRefundRequests           RefundRequest[]                    @relation("ApprovedRefundRequests")
   rejectedRefundRequests           RefundRequest[]                    @relation("RejectedRefundRequests")
+  assignedSalesTargets             SalesTarget[]                      @relation("AssignedSalesTargets")
+  reviewedSalesTargets             SalesTarget[]                      @relation("ReviewedSalesTargets")
 }
 
 enum LeadStatus {
@@ -546,6 +548,12 @@ model Agent {
   payslips          Payslip[]
   leaveRequests     LeaveRequest[]
   leaveDeductions   LeaveDeduction[]
+  managerId         String?
+  manager           Agent?          @relation("AgentTeam", fields: [managerId], references: [id], onDelete: SetNull)
+  teamMembers       Agent[]         @relation("AgentTeam")
+  salesTargets      SalesTarget[]   @relation("AgentSalesTargets")
+  managedTargets    SalesTarget[]   @relation("ManagerSalesTargets")
+  salesAwards       SalesAward[]
 }
 
 model AgentSlab {
@@ -1603,6 +1611,100 @@ model RefundRequest {
   @@index([createdById])
   @@index([createdAt])
   @@map("refund_requests")
+}
+
+// ─── Sales Targets, Awards & Missed-Target Accountability ───────────────────
+
+enum TargetPeriodType {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum TargetLevel {
+  TEAM
+  AGENT
+}
+
+enum TargetStatus {
+  IN_PROGRESS
+  ACHIEVED
+  MISSED_PENDING_EXPLANATION
+  MISSED_EXPLAINED
+  REVIEWED
+}
+
+enum SalesAwardType {
+  AGENT_OF_DAY
+  AGENT_OF_WEEK
+  AGENT_OF_MONTH
+  HIGH_SALES_CONSULTANT
+}
+
+model SalesTarget {
+  id                     String           @id @default(uuid())
+  periodType             TargetPeriodType
+  periodKey              String           // e.g. "2027-01-02" | "2027-W01" | "2027-01"
+  periodStart            DateTime
+  periodEnd              DateTime
+  level                  TargetLevel      @default(AGENT)
+
+  // Parent Team Target (optional link when Manager splits Admin's Team Target to Agents)
+  parentTargetId         String?
+  parentTarget           SalesTarget?     @relation("TargetHierarchy", fields: [parentTargetId], references: [id], onDelete: SetNull)
+  childTargets           SalesTarget[]    @relation("TargetHierarchy")
+
+  // Target Owner: managerId for TEAM level (or supervising manager), agentId for AGENT level
+  managerId              String?
+  manager                Agent?           @relation("ManagerSalesTargets", fields: [managerId], references: [id], onDelete: SetNull)
+  agentId                String?
+  agent                  Agent?           @relation("AgentSalesTargets", fields: [agentId], references: [id], onDelete: Cascade)
+
+  assignedById           String
+  assignedBy             User             @relation("AssignedSalesTargets", fields: [assignedById], references: [id])
+
+  targetBookings         Int              @default(0)
+  targetProfit           Float            @default(0.0)
+  notes                  String?          @db.Text
+
+  // Evaluated status & missed-target explanation workflow
+  status                 TargetStatus     @default(IN_PROGRESS)
+  explanationCategory    String?
+  explanationText        String?          @db.Text
+  actionPlan             String?          @db.Text
+  explanationSubmittedAt DateTime?
+
+  reviewedById           String?
+  reviewedBy             User?            @relation("ReviewedSalesTargets", fields: [reviewedById], references: [id])
+  managerReviewNote      String?          @db.Text
+  reviewedAt             DateTime?
+
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  @@index([periodType, periodKey])
+  @@index([agentId, periodType, periodKey])
+  @@index([managerId, periodType, periodKey])
+  @@index([status])
+  @@map("sales_targets")
+}
+
+model SalesAward {
+  id            String         @id @default(uuid())
+  awardType     SalesAwardType
+  periodKey     String         // e.g. "2027-01-02" | "2027-W01" | "2027-01"
+  agentId       String
+  agent         Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  bookingsCount Int            @default(0)
+  totalProfit   Float          @default(0.0)
+  targetPercent Float          @default(0.0)
+  notes         String?
+  awardedAt     DateTime       @default(now())
+
+  @@unique([awardType, periodKey, agentId])
+  @@index([periodKey])
+  @@index([agentId])
+  @@map("sales_awards")
 }
 
 

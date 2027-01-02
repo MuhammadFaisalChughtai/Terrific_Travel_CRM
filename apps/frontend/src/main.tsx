@@ -35,6 +35,7 @@ import SecurityAuditPage from "./pages/SecurityAudit";
 import CatalogPage from "./pages/Catalog";
 import FreeCancellationPage from "./pages/FreeCancellationPage";
 import PendingPaymentsPage from "./pages/PendingPayments";
+import SalesTargetsPage from "./pages/SalesTargets";
 import { PermissionRoute } from "./components/PermissionRoute";
 import { useAuthStore } from "./store/auth.store";
 import { apiClient } from "./api/client";
@@ -319,6 +320,14 @@ function AppRouter() {
             element={
               <PermissionRoute permission={["bookings:read", "bookings:read_own"]}>
                 <PendingPaymentsPage />
+              </PermissionRoute>
+            }
+          />
+          <Route
+            path="sales-targets"
+            element={
+              <PermissionRoute permission={["targets:view_own", "targets:manage_team", "targets:manage_all"]}>
+                <SalesTargetsPage />
               </PermissionRoute>
             }
           />

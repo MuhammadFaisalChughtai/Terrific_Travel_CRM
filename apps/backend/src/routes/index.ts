@@ -26,6 +26,7 @@ import agentMonitorRoutes from './agent-monitor.routes';
 import catalogRoutes from './catalog.routes';
 import leavesRoutes from './leaves.routes';
 import refundRequestsRoutes from './refund-requests.routes';
+import salesTargetsRoutes from './sales-targets.routes';
 
 const router = Router();
 
@@ -56,5 +57,6 @@ router.use('/agent-monitor', agentMonitorRoutes);
 router.use('/catalog', catalogRoutes);
 router.use('/leaves', leavesRoutes);
 router.use('/refund-requests', refundRequestsRoutes);
+router.use('/sales-targets', salesTargetsRoutes);
 
 export default router;

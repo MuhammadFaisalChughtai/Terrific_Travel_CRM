@@ -33,6 +33,8 @@ export async function syncPermissionsRegistry(prisma: PrismaClient) {
       'leaves:apply': ['Manager', 'MANAGER', 'Flight Executive', 'Agent', 'TRAVEL_AGENT'],
       'leaves:read': ['Manager', 'MANAGER'],
       'leaves:manage': ['Manager', 'MANAGER'],
+      'targets:view_own': ['Manager', 'MANAGER', 'Flight Executive', 'Agent', 'TRAVEL_AGENT'],
+      'targets:manage_team': ['Manager', 'MANAGER'],
     };
 
     for (const [permName, roleNames] of Object.entries(defaultRoleMappingsForNewPerms)) {

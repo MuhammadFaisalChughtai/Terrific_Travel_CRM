@@ -282,6 +282,26 @@ export const SYSTEM_PERMISSIONS: SystemPermissionDef[] = [
     description: 'Allows creating, editing, and dispatching payslips by email.',
   },
 
+  // ── Sales Targets & Awards ─────────────────────────────────────────
+  {
+    name: 'targets:manage_all',
+    module: 'Sales Targets',
+    displayName: 'Manage All Sales Targets & Teams',
+    description: 'Allows Admin to assign Daily/Weekly/Monthly targets to Managers & Teams, assign team members, review explanations, and issue awards.',
+  },
+  {
+    name: 'targets:manage_team',
+    module: 'Sales Targets',
+    displayName: 'Manage Team Sales Targets',
+    description: 'Allows Managers to distribute targets to their team members and review missed-target explanations.',
+  },
+  {
+    name: 'targets:view_own',
+    module: 'Sales Targets',
+    displayName: 'View Own Sales Targets & Submit Explanations',
+    description: 'Allows agents to track their own Daily/Weekly/Monthly target progress, view awards, and submit missed-target explanations.',
+  },
+
   // ── Financials & Reports ───────────────────────────────────────────
   {
     name: 'ledger:read',
